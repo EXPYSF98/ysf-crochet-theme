@@ -1,0 +1,35 @@
+# Operating System files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Sensitive credentials & environment
+.env
+.env.*
+*.pem
+*.key
+*.pub
+*.cert
+id_rsa*
+id_ed25519*
+
+# Temporary & Log files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Archives & Uploads
+*.zip
+*.tar.gz
+*.rar
+
+# Node / IDE files
+node_modules/
+.vscode/
+.idea/
