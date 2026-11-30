@@ -1,0 +1,587 @@
+/* YSF RSS Admin Dashboard Styles */
+.ysf-rss-wrap {
+	margin-top: 20px;
+	max-width: 1200px;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+}
+
+.ysf-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	background: #ffffff;
+	padding: 24px 30px;
+	border-radius: 12px;
+	border: 1px solid #e2e8f0;
+	margin-bottom: 24px;
+	box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+}
+
+.ysf-header-brand {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.ysf-logo-icon {
+	width: 52px;
+	height: 52px;
+	border-radius: 12px;
+	background: linear-gradient(135deg, #e60023 0%, #b8001b 100%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 4px 12px rgba(230,0,35,0.25);
+}
+
+.ysf-logo-icon .dashicons {
+	color: #ffffff;
+	font-size: 28px;
+	width: 28px;
+	height: 28px;
+}
+
+.ysf-header-title {
+	margin: 0;
+	font-size: 24px;
+	font-weight: 700;
+	color: #1e293b;
+	line-height: 1.2;
+}
+
+.ysf-header-title span {
+	background: #e60023;
+	color: #fff;
+	font-size: 12px;
+	text-transform: uppercase;
+	padding: 2px 8px;
+	border-radius: 6px;
+	vertical-align: middle;
+	margin-left: 6px;
+	letter-spacing: 0.5px;
+}
+
+.ysf-header-subtitle {
+	margin: 4px 0 0;
+	color: #64748b;
+	font-size: 14px;
+}
+
+.ysf-header-stats {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.ysf-stat-card {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	padding: 10px 18px;
+	border-radius: 8px;
+	text-align: center;
+}
+
+.ysf-stat-number {
+	display: block;
+	font-size: 20px;
+	font-weight: 700;
+	color: #0f172a;
+}
+
+.ysf-stat-label {
+	font-size: 12px;
+	color: #64748b;
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+}
+
+.ysf-badge-active {
+	background: #ecfdf5;
+	color: #059669;
+	font-weight: 600;
+	font-size: 13px;
+	padding: 6px 14px;
+	border-radius: 20px;
+	display: inline-block;
+	border: 1px solid #a7f3d0;
+}
+
+.ysf-tabs {
+	margin-bottom: 24px;
+	border-bottom: 2px solid #e2e8f0;
+}
+
+.ysf-tabs .nav-tab {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-bottom: none;
+	border-radius: 8px 8px 0 0;
+	padding: 10px 18px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #64748b;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-right: 6px;
+	transition: all 0.2s ease;
+}
+
+.ysf-tabs .nav-tab:hover {
+	color: #e60023;
+	background: #fdf2f2;
+}
+
+.ysf-tabs .nav-tab-active,
+.ysf-tabs .nav-tab-active:focus,
+.ysf-tabs .nav-tab-active:hover {
+	background: #e60023;
+	color: #ffffff !important;
+	border-color: #e60023;
+}
+
+.ysf-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 24px 28px;
+	margin-bottom: 24px;
+	box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+}
+
+.ysf-card-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	margin-bottom: 20px;
+	border-bottom: 1px solid #f1f5f9;
+	padding-bottom: 16px;
+}
+
+.ysf-card-title {
+	margin: 0 0 6px 0;
+	font-size: 20px;
+	font-weight: 700;
+	color: #1e293b;
+}
+
+.ysf-card-desc {
+	margin: 0;
+	color: #64748b;
+	font-size: 14px;
+	max-width: 800px;
+}
+
+/* Table styles */
+.ysf-table {
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	overflow: hidden;
+}
+
+.ysf-table thead th {
+	background: #f8fafc;
+	font-weight: 700;
+	color: #475569;
+	padding: 12px 14px;
+}
+
+.ysf-table tbody td {
+	padding: 12px 14px;
+	vertical-align: middle;
+}
+
+.ysf-global-row {
+	background: #fff8f8 !important;
+}
+
+.ysf-cat-badge {
+	background: #f1f5f9;
+	color: #475569;
+	font-weight: 600;
+	padding: 3px 8px;
+	border-radius: 6px;
+	font-size: 12px;
+	display: inline-block;
+}
+
+.ysf-cat-global {
+	background: #fee2e2;
+	color: #991b1b;
+}
+
+.ysf-count-pill {
+	background: #e2e8f0;
+	color: #334155;
+	font-weight: 600;
+	padding: 3px 8px;
+	border-radius: 12px;
+	font-size: 12px;
+}
+
+.ysf-pin-stat-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.ysf-badge-pins {
+	background: #fee2e2;
+	color: #b91c1c;
+	font-weight: 700;
+	font-size: 11px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	display: inline-block;
+	width: fit-content;
+	border: 1px solid #fca5a5;
+	line-height: 1.3;
+}
+
+.ysf-badge-posts {
+	background: #f1f5f9;
+	color: #475569;
+	font-weight: 600;
+	font-size: 11px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	display: inline-block;
+	width: fit-content;
+	border: 1px solid #e2e8f0;
+	line-height: 1.3;
+}
+
+.ysf-url-box {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ysf-url-input {
+	font-family: monospace;
+	font-size: 13px;
+	color: #0f172a;
+	background: #f8fafc;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	padding: 6px 10px;
+	width: 100%;
+}
+
+.ysf-url-input:focus {
+	background: #ffffff;
+	border-color: #e60023;
+	box-shadow: 0 0 0 1px #e60023;
+}
+
+.ysf-url-large {
+	padding: 6px;
+	background: #f8fafc;
+	border-radius: 8px;
+	border: 1px solid #e2e8f0;
+}
+
+.ysf-method-badge {
+	background: #10b981;
+	color: #ffffff;
+	font-weight: 700;
+	font-size: 12px;
+	padding: 6px 12px;
+	border-radius: 6px;
+}
+
+.ysf-code-block {
+	background: #1e293b;
+	color: #f8fafc;
+	padding: 16px 20px;
+	border-radius: 8px;
+	font-size: 13px;
+	line-height: 1.5;
+	overflow-x: auto;
+}
+
+.ysf-code-block code {
+	background: transparent;
+	color: inherit;
+	padding: 0;
+}
+
+.ysf-pipeline-steps {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	margin-top: 16px;
+}
+
+.ysf-pipe-step {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 20px;
+	flex: 1;
+	text-align: center;
+}
+
+.ysf-pipe-icon {
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	background: #e60023;
+	color: #fff;
+	font-weight: 700;
+	line-height: 36px;
+	margin: 0 auto 12px;
+}
+
+.ysf-pipe-arrow {
+	font-size: 24px;
+	color: #94a3b8;
+}
+
+.ysf-toast {
+	position: fixed;
+	bottom: 24px;
+	right: 24px;
+	background: #1e293b;
+	color: #ffffff;
+	padding: 12px 24px;
+	border-radius: 8px;
+	box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+	font-weight: 600;
+	font-size: 14px;
+	z-index: 999999;
+	opacity: 0;
+	transform: translateY(20px);
+	transition: all 0.3s ease;
+	pointer-events: none;
+}
+
+.ysf-toast.show {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+.ysf-grid-2 {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 16px;
+}
+
+.ysf-details-box {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	padding: 14px 18px;
+}
+
+.ysf-details-box summary {
+	cursor: pointer;
+	color: #1e293b;
+}
+
+/* EXPORT COMPONENT STYLES */
+.ysf-export-config-grid {
+	display: grid;
+	grid-template-columns: 1.4fr 1fr;
+	gap: 24px;
+	margin-top: 10px;
+}
+
+.ysf-export-config-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 18px 20px;
+}
+
+.ysf-export-config-title {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	border-bottom: 1px solid #f1f5f9;
+	padding-bottom: 10px;
+	margin-bottom: 12px;
+	font-size: 15px;
+}
+
+.ysf-export-cat-list {
+	max-height: 240px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-right: 6px;
+}
+
+.ysf-export-cat-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 12px;
+	background: #f8fafc;
+	border-radius: 6px;
+	border: 1px solid #e2e8f0;
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.ysf-export-cat-item:hover {
+	background: #f1f5f9;
+	border-color: #cbd5e1;
+}
+
+.ysf-cat-name {
+	font-weight: 600;
+	color: #1e293b;
+	margin-left: 8px;
+	flex-grow: 1;
+}
+
+.ysf-cat-posts-badge {
+	background: #e2e8f0;
+	color: #475569;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 2px 8px;
+	border-radius: 12px;
+}
+
+.ysf-btn-hero {
+	background: #10b981 !important;
+	border-color: #059669 !important;
+	font-weight: 700 !important;
+	font-size: 15px !important;
+	padding: 8px 24px !important;
+	height: auto !important;
+	box-shadow: 0 4px 12px rgba(16,185,129,0.25) !important;
+}
+
+.ysf-btn-hero:hover {
+	background: #059669 !important;
+}
+
+/* Progress Wrap */
+.ysf-export-progress-wrap {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 20px;
+	margin-top: 20px;
+}
+
+.ysf-progress-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 12px;
+}
+
+.ysf-progress-status {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 15px;
+	color: #1e293b;
+}
+
+.ysf-progress-percentage {
+	font-size: 20px;
+	font-weight: 800;
+	color: #10b981;
+}
+
+.ysf-progress-bar-bg {
+	width: 100%;
+	height: 18px;
+	background: #e2e8f0;
+	border-radius: 10px;
+	overflow: hidden;
+	box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.ysf-progress-bar-fill {
+	height: 100%;
+	background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+	border-radius: 10px;
+	transition: width 0.3s ease;
+}
+
+.ysf-progress-bar-fill.is-success {
+	background: #10b981;
+}
+
+.ysf-progress-counters {
+	display: flex;
+	gap: 24px;
+	margin-top: 14px;
+	padding-top: 12px;
+	border-top: 1px solid #e2e8f0;
+	font-size: 13px;
+	color: #475569;
+}
+
+.ysf-export-log {
+	background: #0f172a;
+	color: #a7f3d0;
+	font-family: monospace;
+	font-size: 12px;
+	line-height: 1.6;
+	padding: 14px 16px;
+	border-radius: 8px;
+	margin-top: 16px;
+	max-height: 160px;
+	overflow-y: auto;
+}
+
+/* Download Box */
+.ysf-export-download-box {
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
+	border-radius: 10px;
+	padding: 20px;
+	margin-top: 20px;
+}
+
+.ysf-download-banner {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-bottom: 16px;
+}
+
+.ysf-download-btn-row {
+	display: flex;
+	gap: 14px;
+	flex-wrap: wrap;
+}
+
+.ysf-btn-download {
+	padding: 8px 18px !important;
+	height: auto !important;
+	font-weight: 600 !important;
+	font-size: 14px !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+.ysf-btn-excel {
+	background: #059669 !important;
+	border-color: #047857 !important;
+	color: #ffffff !important;
+	box-shadow: 0 4px 12px rgba(5,150,105,0.2) !important;
+}
+
+.ysf-btn-excel:hover {
+	background: #047857 !important;
+}
+
+.ysf-btn-csv {
+	background: #0284c7 !important;
+	border-color: #0369a1 !important;
+	color: #ffffff !important;
+}
+
+.ysf-btn-csv:hover {
+	background: #0369a1 !important;
+}

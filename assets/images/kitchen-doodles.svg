@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Chef Hat -->
+  <g transform="translate(25, 20) scale(0.9)">
+    <path d="M6 26h28v5H6z"/>
+    <path d="M7 26C4 26 2 23 2 20c0-3.5 2.5-6 6-6 .5-4 4-8 9-8s8.5 4 9 8c3.5 0 6 2.5 6 6 0 3-2 6-5 6"/>
+  </g>
+
+  <!-- Frying Pan -->
+  <g transform="translate(130, 25) scale(0.85)">
+    <ellipse cx="18" cy="18" rx="14" ry="14"/>
+    <ellipse cx="18" cy="18" rx="10" ry="10"/>
+    <path d="M28 28l16 16"/>
+  </g>
+
+  <!-- Rolling Pin -->
+  <g transform="translate(240, 25) rotate(25) scale(0.85)">
+    <rect x="8" y="2" width="30" height="8" rx="2"/>
+    <path d="M2 6h6m30 0h6"/>
+  </g>
+
+  <!-- Whisk -->
+  <g transform="translate(320, 30) rotate(-35) scale(0.8)">
+    <path d="M12 2v10"/>
+    <path d="M6 16c0 6 6 12 6 12s6-6 6-12c0-3-2.5-4-6-4s-6 1-6 4z"/>
+    <path d="M9 16c0 4 3 8 3 8s3-4 3-8"/>
+  </g>
+
+  <!-- Fork and Spoon -->
+  <g transform="translate(45, 100) scale(0.85)">
+    <path d="M4 2v6c0 2 2 3 4 3v13"/>
+    <path d="M8 2v6m-4-6h8"/>
+    <path d="M18 2c-3 0-5 3-5 6s2 4 5 4v12"/>
+  </g>
+
+  <!-- Pot with lid -->
+  <g transform="translate(150, 95) scale(0.85)">
+    <rect x="6" y="10" width="28" height="18" rx="3"/>
+    <path d="M2 14h4m28 0h4"/>
+    <path d="M8 10c0-3 5-5 12-5s12 2 12 5"/>
+    <circle cx="20" cy="3" r="2"/>
+  </g>
+
+  <!-- Cupcake / Muffin -->
+  <g transform="translate(260, 100) scale(0.85)">
+    <path d="M6 14l3 14h14l3-14"/>
+    <path d="M4 14c0-3 3-5 6-5 1-3 4-5 6-5s5 2 6 5c3 0 6 2 6 5z"/>
+    <circle cx="16" cy="3" r="1.5"/>
+  </g>
+
+  <!-- "yum!" bubble -->
+  <g transform="translate(70, 175) scale(0.85)">
+    <path d="M4 18h24a4 4 0 0 0 4-4V6a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v16l4-4z"/>
+    <text x="7" y="13" font-family="'Poppins', sans-serif" font-size="9" font-weight="700" fill="rgba(255,255,255,0.22)" stroke="none">yum!</text>
+  </g>
+
+  <!-- Slice of Cake / Pie -->
+  <g transform="translate(180, 175) scale(0.85)">
+    <path d="M4 22l22-12-18-6-4 18z"/>
+    <path d="M4 16l22-12"/>
+    <path d="M4 22c4 2 12 2 16 0"/>
+    <circle cx="8" cy="8" r="1.5"/>
+  </g>
+
+  <!-- Salt / Pepper Shaker or Sparkles -->
+  <g transform="translate(290, 175) scale(0.85)">
+    <path d="M8 8h12v16H8z"/>
+    <path d="M10 8V4h8v4"/>
+    <circle cx="14" cy="14" r="1"/>
+    <circle cx="14" cy="18" r="1"/>
+    <path d="M26 4l2 3 3 1-3 1-2 3-1-3-3-1 3-1z" fill="rgba(255,255,255,0.15)" stroke="none"/>
+  </g>
+</svg>
