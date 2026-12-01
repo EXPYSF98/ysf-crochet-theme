@@ -85,7 +85,6 @@ ysf-crochet-theme/
 │   ├── github-updater.php   # GitHub 1-click auto-updater
 │   ├── sitemap.php          # SEO XML sitemap generator
 │   ├── wpcode.php           # Custom code snippets runner
-│   ├── ysf-api-auth.php     # Custom API authentication
 │   └── ysf-crochet-spy.php  # Pinterest scraper & auto-pilot
 ├── template-parts/          # Reusable template components
 ├── front-page.php           # Custom homepage template

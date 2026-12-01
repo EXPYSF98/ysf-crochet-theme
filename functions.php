@@ -1416,11 +1416,6 @@ function ysf_blog_excerpt_more( $more ) {
 add_filter( 'excerpt_more', 'ysf_blog_excerpt_more' );
 
 /**
- * Universal YSFKEY API Authentication Engine (for n8n, REST API, Posts, Media, Recipes & RSS)
- */
-require get_template_directory() . '/inc/ysf-api-auth.php';
-
-/**
  * YSF Posts Automation Hub (n8n & Make.com Documentation & REST Guides)
  */
 // require get_template_directory() . '/inc/ysf-posts-automation.php';
