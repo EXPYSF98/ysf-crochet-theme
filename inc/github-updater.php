@@ -36,6 +36,9 @@ class YSF_GitHub_Theme_Updater {
 
 		// If user visits update-core with force-check, clear GitHub cache
 		add_action( 'admin_init', array( $this, 'handle_force_check' ) );
+
+		// Auto-refresh when opening Appearance > Themes if last check was > 2 minutes ago
+		add_action( 'load-themes.php', array( $this, 'refresh_on_themes_page' ) );
 	}
 
 	/**
@@ -44,7 +47,22 @@ class YSF_GitHub_Theme_Updater {
 	public function handle_force_check() {
 		if ( isset( $_GET['force-check'] ) && '1' === (string) $_GET['force-check'] && current_user_can( 'update_themes' ) ) {
 			delete_transient( 'ysf_gh_update_' . $this->theme_slug );
+			delete_transient( 'ysf_gh_recent_check_' . $this->theme_slug );
 			delete_site_transient( 'update_themes' );
+		}
+	}
+
+	/**
+	 * Refresh update cache automatically when visiting Appearance > Themes
+	 */
+	public function refresh_on_themes_page() {
+		if ( ! current_user_can( 'update_themes' ) ) {
+			return;
+		}
+		$recent_key = 'ysf_gh_recent_check_' . $this->theme_slug;
+		if ( false === get_transient( $recent_key ) ) {
+			delete_transient( 'ysf_gh_update_' . $this->theme_slug );
+			set_transient( $recent_key, 1, 2 * MINUTE_IN_SECONDS );
 		}
 	}
 
@@ -80,8 +98,8 @@ class YSF_GitHub_Theme_Updater {
 		$data = json_decode( $body, true );
 
 		if ( ! empty( $data ) && isset( $data['tag_name'] ) ) {
-			// Cache for 1 hour
-			set_transient( $transient_key, $data, HOUR_IN_SECONDS );
+			// Cache for 5 minutes so new releases appear quickly without hitting rate limits
+			set_transient( $transient_key, $data, 5 * MINUTE_IN_SECONDS );
 			return $data;
 		}
 
