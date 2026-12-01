@@ -67,7 +67,7 @@ class YSF_GitHub_Theme_Updater {
 	}
 
 	/**
-	 * Get the latest release from GitHub API
+	 * Get the latest release via rate-limit-free GitHub web redirect (fallback to API)
 	 */
 	public function get_latest_release( $force = false ) {
 		$transient_key = 'ysf_gh_update_' . $this->theme_slug;
@@ -77,8 +77,47 @@ class YSF_GitHub_Theme_Updater {
 			return $cached;
 		}
 
-		$api_url = "https://api.github.com/repos/{$this->github_user}/{$this->github_repo}/releases/latest";
+		// 1. Primary: GitHub web /releases/latest 302 redirect (zero API rate limit on shared hosting IPs!)
+		$latest_web_url = "https://github.com/{$this->github_user}/{$this->github_repo}/releases/latest";
+		$head_res = wp_remote_head(
+			$latest_web_url,
+			array(
+				'timeout'     => 10,
+				'redirection' => 0,
+				'headers'     => array(
+					'User-Agent' => 'WordPress/' . get_bloginfo( 'version' ) . '; ' . home_url(),
+				),
+			)
+		);
 
+		if ( ! is_wp_error( $head_res ) ) {
+			$code     = (int) wp_remote_retrieve_response_code( $head_res );
+			$location = wp_remote_retrieve_header( $head_res, 'location' );
+			if ( in_array( $code, array( 301, 302 ), true ) && ! empty( $location ) && preg_match( '~/releases/tag/([^/?#]+)~', $location, $m ) ) {
+				$tag      = urldecode( $m[1] );
+				$asset_dl = "https://github.com/{$this->github_user}/{$this->github_repo}/releases/download/{$tag}/ysf-crochet.zip";
+				$tag_zip  = "https://github.com/{$this->github_user}/{$this->github_repo}/archive/refs/tags/{$tag}.zip";
+
+				// Check if clean ysf-crochet.zip asset exists; otherwise fallback to tag archive zip
+				$asset_head = wp_remote_head( $asset_dl, array( 'timeout' => 8, 'redirection' => 0 ) );
+				$asset_code = ! is_wp_error( $asset_head ) ? (int) wp_remote_retrieve_response_code( $asset_head ) : 0;
+				$download   = in_array( $asset_code, array( 200, 301, 302 ), true ) ? $asset_dl : $tag_zip;
+
+				$data = array(
+					'tag_name'    => $tag,
+					'html_url'    => "https://github.com/{$this->github_user}/{$this->github_repo}/releases/tag/{$tag}",
+					'zipball_url' => $download,
+					'assets'      => array(),
+					'body'        => "Release {$tag}",
+				);
+
+				set_transient( $transient_key, $data, 5 * MINUTE_IN_SECONDS );
+				return $data;
+			}
+		}
+
+		// 2. Fallback: GitHub REST API
+		$api_url  = "https://api.github.com/repos/{$this->github_user}/{$this->github_repo}/releases/latest";
 		$response = wp_remote_get(
 			$api_url,
 			array(
@@ -98,7 +137,6 @@ class YSF_GitHub_Theme_Updater {
 		$data = json_decode( $body, true );
 
 		if ( ! empty( $data ) && isset( $data['tag_name'] ) ) {
-			// Cache for 5 minutes so new releases appear quickly without hitting rate limits
 			set_transient( $transient_key, $data, 5 * MINUTE_IN_SECONDS );
 			return $data;
 		}
