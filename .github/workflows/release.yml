@@ -1,0 +1,31 @@
+name: Build & Attach Theme ZIP to Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+
+      - name: Package ysf-crochet.zip
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          VERSION="${TAG#v}"
+          mkdir -p /tmp/build/ysf-crochet
+          rsync -av --exclude='.git' --exclude='.github' --exclude='.gitignore' --exclude='release.sh' ./ /tmp/build/ysf-crochet/
+          sed -i -E "s/^Version:.*/Version: ${VERSION}/g" /tmp/build/ysf-crochet/style.css
+          cd /tmp/build
+          zip -r "${{ github.workspace }}/ysf-crochet.zip" ysf-crochet
+
+      - name: Upload ysf-crochet.zip to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" ysf-crochet.zip --clobber

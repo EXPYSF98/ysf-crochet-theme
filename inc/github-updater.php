@@ -16,11 +16,10 @@ class YSF_GitHub_Theme_Updater {
 
 	private $github_user = 'EXPYSF98';
 	private $github_repo = 'ysf-crochet-theme';
-	private $theme_slug  = 'ysf-crochet';
-	private $theme_data;
+	private $theme_slug;
 
 	public function __construct() {
-		$this->theme_data = wp_get_theme( $this->theme_slug );
+		$this->theme_slug = basename( dirname( __DIR__ ) );
 
 		// Hook into both transient getter and setter so update shows up instantly
 		add_filter( 'site_transient_update_themes', array( $this, 'check_for_theme_update' ) );
@@ -90,6 +89,21 @@ class YSF_GitHub_Theme_Updater {
 	}
 
 	/**
+	 * Resolve download URL from a GitHub release (prefer .zip asset, fallback to zipball)
+	 */
+	private function get_download_url( $release ) {
+		$download_url = isset( $release['zipball_url'] ) ? $release['zipball_url'] : '';
+		if ( ! empty( $release['assets'] ) && is_array( $release['assets'] ) ) {
+			foreach ( $release['assets'] as $asset ) {
+				if ( isset( $asset['browser_download_url'] ) && preg_match( '/\.zip$/i', $asset['name'] ) ) {
+					return $asset['browser_download_url'];
+				}
+			}
+		}
+		return $download_url;
+	}
+
+	/**
 	 * Hook into update_themes transient to inject new version
 	 */
 	public function check_for_theme_update( $transient ) {
@@ -97,9 +111,10 @@ class YSF_GitHub_Theme_Updater {
 			$transient = new stdClass();
 		}
 
-		$current_version = $this->theme_data->get( 'Version' );
-		$force = isset( $_GET['force-check'] ) && '1' === (string) $_GET['force-check'];
-		$release = $this->get_latest_release( $force );
+		$theme_data      = wp_get_theme( $this->theme_slug );
+		$current_version = $theme_data->get( 'Version' );
+		$force           = isset( $_GET['force-check'] ) && '1' === (string) $_GET['force-check'];
+		$release         = $this->get_latest_release( $force );
 
 		if ( ! $release || empty( $release['tag_name'] ) ) {
 			return $transient;
@@ -108,22 +123,11 @@ class YSF_GitHub_Theme_Updater {
 		$new_version = ltrim( $release['tag_name'], 'v' );
 
 		if ( version_compare( $new_version, $current_version, '>' ) ) {
-			// Check if a dedicated zip asset was uploaded, otherwise use zipball
-			$download_url = $release['zipball_url'];
-			if ( ! empty( $release['assets'] ) && is_array( $release['assets'] ) ) {
-				foreach ( $release['assets'] as $asset ) {
-					if ( isset( $asset['browser_download_url'] ) && preg_match( '/\.zip$/i', $asset['name'] ) ) {
-						$download_url = $asset['browser_download_url'];
-						break;
-					}
-				}
-			}
-
 			$theme_update = array(
 				'theme'        => $this->theme_slug,
 				'new_version'  => $new_version,
 				'url'          => $release['html_url'],
-				'package'      => $download_url,
+				'package'      => $this->get_download_url( $release ),
 				'requires'     => '5.8',
 				'requires_php' => '7.4',
 			);
@@ -133,6 +137,9 @@ class YSF_GitHub_Theme_Updater {
 			}
 
 			$transient->response[ $this->theme_slug ] = $theme_update;
+			if ( isset( $transient->no_update[ $this->theme_slug ] ) ) {
+				unset( $transient->no_update[ $this->theme_slug ] );
+			}
 		} else {
 			if ( ! isset( $transient->no_update ) || ! is_array( $transient->no_update ) ) {
 				$transient->no_update = array();
@@ -166,17 +173,18 @@ class YSF_GitHub_Theme_Updater {
 			return $res;
 		}
 
-		$res = new stdClass();
-		$res->name          = $this->theme_data->get( 'Name' );
+		$theme_data         = wp_get_theme( $this->theme_slug );
+		$res                = new stdClass();
+		$res->name          = $theme_data->get( 'Name' );
 		$res->slug          = $this->theme_slug;
 		$res->version       = ltrim( $release['tag_name'], 'v' );
-		$res->author        = $this->theme_data->get( 'Author' );
+		$res->author        = $theme_data->get( 'Author' );
 		$res->homepage      = $release['html_url'];
 		$res->requires      = '5.8';
 		$res->requires_php  = '7.4';
-		$res->download_link = $release['zipball_url'];
+		$res->download_link = $this->get_download_url( $release );
 		$res->sections      = array(
-			'description' => $this->theme_data->get( 'Description' ),
+			'description' => $theme_data->get( 'Description' ),
 			'changelog'   => nl2br( esc_html( ! empty( $release['body'] ) ? $release['body'] : 'Release ' . $release['tag_name'] ) ),
 		);
 
@@ -184,7 +192,7 @@ class YSF_GitHub_Theme_Updater {
 	}
 
 	/**
-	 * Ensure the extracted folder name matches the theme slug 'ysf-crochet'
+	 * Ensure the extracted folder name matches the active theme slug and sync style.css version
 	 */
 	public function rename_github_theme_dir( $source, $remote_source, $upgrader, $hook_extra = null ) {
 		global $wp_filesystem;
@@ -194,23 +202,36 @@ class YSF_GitHub_Theme_Updater {
 			return $source;
 		}
 
-		// Correct destination path
 		$correct_source = trailingslashit( $remote_source ) . $this->theme_slug . '/';
+		$final_source   = $source;
 
-		if ( trailingslashit( $source ) === $correct_source ) {
-			return $source;
+		if ( trailingslashit( $source ) !== $correct_source ) {
+			if ( $wp_filesystem->exists( $correct_source ) ) {
+				$wp_filesystem->delete( $correct_source, true );
+			}
+
+			if ( $wp_filesystem->move( $source, $correct_source, true ) ) {
+				$final_source = $correct_source;
+			}
 		}
 
-		if ( $wp_filesystem->exists( $correct_source ) ) {
-			$wp_filesystem->delete( $correct_source, true );
+		// Sync style.css Version with the GitHub release tag so manual GitHub Web UI releases never cause an update loop
+		$release = $this->get_latest_release();
+		if ( $release && ! empty( $release['tag_name'] ) ) {
+			$target_version = ltrim( $release['tag_name'], 'v' );
+			$style_file     = trailingslashit( $final_source ) . 'style.css';
+			if ( $wp_filesystem->exists( $style_file ) ) {
+				$style_css = $wp_filesystem->get_contents( $style_file );
+				if ( $style_css && preg_match( '/^(Version:\s*)([^\r\n]+)/mi', $style_css, $matches ) ) {
+					if ( version_compare( trim( $matches[2] ), $target_version, '<' ) ) {
+						$updated_css = preg_replace( '/^(Version:\s*)([^\r\n]+)/mi', '${1}' . $target_version, $style_css, 1 );
+						$wp_filesystem->put_contents( $style_file, $updated_css, FS_CHMOD_FILE );
+					}
+				}
+			}
 		}
 
-		// Move / rename extracted directory to 'ysf-crochet'
-		if ( $wp_filesystem->move( $source, $correct_source, true ) ) {
-			return $correct_source;
-		}
-
-		return $source;
+		return $final_source;
 	}
 
 	/**
@@ -220,6 +241,9 @@ class YSF_GitHub_Theme_Updater {
 		if ( isset( $options['action'] ) && 'update' === $options['action'] && isset( $options['type'] ) && 'theme' === $options['type'] ) {
 			delete_transient( 'ysf_gh_update_' . $this->theme_slug );
 			delete_site_transient( 'update_themes' );
+			if ( function_exists( 'wp_clean_themes_cache' ) ) {
+				wp_clean_themes_cache();
+			}
 		}
 	}
 }
