@@ -1,6 +1,6 @@
 # 🧶 YSF Crochet - WordPress Theme
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/EXPYSF98/ysf-crochet-theme/releases)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/EXPYSF98/ysf-crochet-theme/releases)
 [![WordPress](https://img.shields.io/badge/WordPress-5.8%2B-21759b.svg?logo=wordpress)](https://wordpress.org)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4.svg?logo=php)](https://php.net)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-green.svg)](http://www.gnu.org/licenses/gpl-2.0.html)
