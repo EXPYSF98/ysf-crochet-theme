@@ -53,11 +53,8 @@ class YSF_Crochet_Spy_Engine {
 		add_action( 'wp_ajax_ysf_crochet_single_url', array( $this, 'ajax_single_url' ) );
 		add_action( 'wp_ajax_ysf_crochet_process_next', array( $this, 'ajax_process_next' ) );
 		add_action( 'wp_ajax_ysf_crochet_save_settings', array( $this, 'ajax_save_settings' ) );
-		add_action( 'wp_ajax_ysf_crochet_save_template', array( $this, 'ajax_save_template' ) );
-		add_action( 'wp_ajax_ysf_crochet_save_templates', array( $this, 'ajax_save_templates' ) );
 		add_action( 'wp_ajax_ysf_crochet_save_visual_designs', array( $this, 'ajax_save_visual_designs' ) );
 		add_action( 'wp_ajax_ysf_crochet_preview_visual_design', array( $this, 'ajax_preview_visual_design' ) );
-		add_action( 'wp_ajax_ysf_crochet_upload_browser_pin', array( $this, 'ajax_upload_browser_pin' ) );
 		add_action( 'wp_ajax_ysf_crochet_retry_single', array( $this, 'ajax_retry_single' ) );
 		add_action( 'wp_ajax_ysf_crochet_clear_queue', array( $this, 'ajax_clear_queue' ) );
 		add_action( 'wp_ajax_ysf_crochet_delete_item', array( $this, 'ajax_delete_item' ) );
@@ -460,13 +457,6 @@ HTML;
 		}
 		wp_enqueue_style( 'wp-color-picker' );
 		wp_enqueue_script( 'wp-color-picker' );
-		wp_enqueue_script(
-			'ysf-modern-screenshot',
-			get_template_directory_uri() . '/assets/js/modern-screenshot.min.js',
-			array(),
-			'4.6.8',
-			true
-		);
 	}
 
 	/* ================================================================
@@ -647,13 +637,8 @@ HTML;
 		}
 		$badge_colors_str = implode( ', ', $clean_colors );
 
-		$render_engine = sanitize_key( $_POST['render_engine'] ?? 'php_gd' );
-		if ( ! in_array( $render_engine, array( 'php_gd', 'browser_html' ), true ) ) {
-			$render_engine = 'php_gd';
-		}
-
 		$settings = array(
-			'render_engine'         => $render_engine,
+			'render_engine'         => 'php_gd',
 			'post_status'           => sanitize_key( $_POST['post_status'] ?? 'publish' ),
 			'autopilot_enabled'     => ! empty( $_POST['autopilot_enabled'] ) ? 1 : 0,
 			'autopilot_interval'    => sanitize_key( $_POST['autopilot_interval'] ?? 'ysf_crochet_15min' ),
@@ -1771,21 +1756,8 @@ HTML;
 		$branding    = $this->resolve_pin_branding( $settings, $item_id );
 		$brand_text  = $branding['brand_text'];
 		$badge_color = $branding['badge_color'];
-		$engine      = ! empty( $settings['render_engine'] ) ? $settings['render_engine'] : 'php_gd';
 
-		// 1. If Browser HTML/CSS mode is active, queue exact HTML payload for zero-RAM browser upgrade
-		if ( 'browser_html' === $engine && $post_id > 0 ) {
-			$html = $this->build_compiled_html( $image_url, $title_design, $brand_text, $badge_color, $settings, $item_id );
-			update_post_meta( $post_id, '_ysf_pending_html_render', wp_json_encode( array(
-				'item_id'      => (int) $item_id,
-				'post_id'      => (int) $post_id,
-				'title_design' => $title_design,
-				'post_title'   => $post_title,
-				'html'         => $html,
-			) ) );
-		}
-
-		// 2. Built-in Zero-RAM PHP GD Studio Renderer (24/7 WP-Cron & instant fallback!)
+		// Built-in Zero-RAM PHP GD Visual Studio Renderer (24/7 Auto-Pilot!)
 		$visual_designs = YSF_Pin_Native_Renderer::get_visual_designs();
 		if ( ! empty( $settings['template_rotation'] ) && count( $visual_designs ) > 1 ) {
 			$v_idx  = $item_id > 0 ? ( $item_id % count( $visual_designs ) ) : 0;
@@ -1900,23 +1872,17 @@ HTML;
 	public function render_admin_dashboard() {
 		global $wpdb;
 		$settings = $this->get_settings();
-		$templates = $this->get_pin_templates();
-		$template = $this->get_html_template();
 		$visual_designs = YSF_Pin_Native_Renderer::get_visual_designs();
 		$available_fonts = YSF_Pin_Native_Renderer::get_available_fonts();
 		$default_domain = $this->get_default_site_domain();
 
-		// Fetch any posts queued for zero-RAM Browser HTML/CSS render upgrade
-		$pending_html_rows = $wpdb->get_results(
-			"SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = '_ysf_pending_html_render' ORDER BY meta_id ASC LIMIT 50"
-		);
-		$pending_html_renders = array();
-		if ( ! empty( $pending_html_rows ) ) {
-			foreach ( $pending_html_rows as $pm ) {
-				$decoded = json_decode( $pm->meta_value, true );
-				if ( is_array( $decoded ) && ! empty( $decoded['html'] ) ) {
-					$pending_html_renders[] = $decoded;
-				}
+		// Find a real craft photo from recent posts/media for instant Visual Studio preview
+		$sample_preview_image = 'https://images.unsplash.com/photo-1584992236310-6edddc08acff?auto=format&fit=crop&w=1000&q=80';
+		$latest_posts = get_posts( array( 'numberposts' => 3, 'post_status' => 'publish', 'meta_key' => '_thumbnail_id' ) );
+		if ( ! empty( $latest_posts ) ) {
+			$thumb_url = get_the_post_thumbnail_url( $latest_posts[0]->ID, 'large' );
+			if ( $thumb_url ) {
+				$sample_preview_image = $thumb_url;
 			}
 		}
 
@@ -2125,17 +2091,6 @@ HTML;
 
 			<!-- TAB 1: SHEET & PINS DATABASE -->
 			<div id="tab-queue" class="ysf-tab-pane active" style="padding: 20px;">
-				<?php if ( ! empty( $pending_html_renders ) ) : ?>
-				<div id="ysf-browser-render-banner" style="background: linear-gradient(135deg, #eff6ff, #eef2ff); border: 1px solid #bfdbfe; border-left: 5px solid #4f46e5; padding: 14px 20px; border-radius: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-					<div>
-						<strong style="color: #1e1b4b; font-size: 14px;">🌐 <?php echo count( $pending_html_renders ); ?> Pins waiting for Browser HTML/CSS Upgrade (0 MB VPS RAM)</strong>
-						<p style="margin: 3px 0 0 0; color: #4338ca; font-size: 12px;" id="ysf-browser-render-status">Click the button to render them with your custom HTML/CSS templates directly in your browser!</p>
-					</div>
-					<button type="button" class="ysf-btn" id="ysf-btn-render-browser-queue" style="background: #4f46e5;">
-						🎨 Render <?php echo count( $pending_html_renders ); ?> HTML Pins in Browser
-					</button>
-				</div>
-				<?php endif; ?>
 				
 				<!-- Pinterest Bulk Export Control Bar (Clean & Simple) -->
 				<div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 5px solid #e60023; padding: 18px 22px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
@@ -2468,16 +2423,10 @@ HTML;
 							</label>
 						</div>
 
-						<div class="ysf-form-group" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin-bottom: 0;">
-							<label for="ysf_render_engine" style="font-weight: 700; color: #0f172a; display: block; margin-bottom: 6px;">
-								⚡ Pin Image Rendering Engine (Built-in Theme Engine — 0 MB Extra RAM)
-							</label>
-							<select name="render_engine" id="ysf_render_engine" style="max-width: 580px; width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 600; background: #fff;">
-								<option value="php_gd" <?php selected( $settings['render_engine'], 'php_gd' ); ?>>🎨 Built-in Visual Studio (PHP GD — Recommended, 0 MB Extra RAM, 24/7 Auto-Pilot)</option>
-								<option value="browser_html" <?php selected( $settings['render_engine'], 'browser_html' ); ?>>🌐 Browser HTML/CSS Engine (0 MB VPS RAM — Custom HTML/CSS Templates)</option>
-							</select>
-							<small style="color: #64748b; display: block; margin-top: 6px; line-height: 1.5;">
-								<strong>100% Native in Theme (No PM2 / No Node.js needed!):</strong> <em>Built-in Visual Studio</em> works automatically 24/7 in background Auto-Pilot on any hosting. Or choose <em>Browser HTML/CSS Engine</em> to render custom HTML/CSS templates directly in your browser.
+						<div class="ysf-form-group" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 14px 18px; margin-bottom: 0;">
+							<strong style="color: #166534; font-size: 14px; display: block;">🎨 Pin Engine: Built-in Visual Studio (PHP GD — 0 MB Extra RAM, 24/7 Auto-Pilot)</strong>
+							<small style="color: #15803d; display: block; margin-top: 4px;">
+								100% built into the theme — works out of the box on any WordPress server without PM2, Node.js, or Chromium. Customize or generate designs via AI JSON in <strong>Tab 4: Pin Design Studio</strong>.
 							</small>
 						</div>
 					</div>
@@ -2489,22 +2438,17 @@ HTML;
 				</form>
 			</div>
 
-			<!-- TAB 4: PIN DESIGN STUDIO (VISUAL + HTML/CSS) -->
+			<!-- TAB 4: PIN DESIGN STUDIO (VISUAL NO-CODE STUDIO) -->
 			<div id="tab-template" class="ysf-tab-pane">
 				<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
 					<div>
-						<h2 style="font-size: 19px; margin: 0 0 6px 0;">🎨 Pin Design Studio (Zero-RAM Theme Engine)</h2>
+						<h2 style="font-size: 19px; margin: 0 0 6px 0;">🎨 Visual Pin Design Studio (No Code &bull; 0 MB Extra RAM)</h2>
 						<p style="color: #64748b; margin: 0;">
-							Create unlimited custom 1000&times;2100 Pin designs — visually with AI JSON or sliders (runs 24/7 via built-in PHP GD with 0 MB idle RAM) or with free-form HTML/CSS in your browser.
+							Create unlimited custom 1000&times;2100 Pin designs — customize visually or generate via AI JSON prompt, preview live, and save directly into Auto-Pilot rotation.
 						</p>
-					</div>
-					<div style="display: flex; gap: 8px;">
-						<button type="button" class="ysf-btn ysf-studio-mode-btn" data-studio="visual" style="background: #0f172a; color: #fff;">🎨 Visual Studio (No Code)</button>
-						<button type="button" class="ysf-btn ysf-btn-secondary ysf-studio-mode-btn" data-studio="html">💻 HTML/CSS Code Studio</button>
 					</div>
 				</div>
 
-				<!-- SUB-STUDIO A: VISUAL PIN BUILDER (PHP GD — 0 MB RAM) -->
 				<div id="ysf-studio-visual" style="display: block;">
 					<!-- AI Visual JSON Prompt & Paste Box -->
 					<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1; border-radius: 10px; padding: 16px; margin-bottom: 18px;">
@@ -2720,9 +2664,12 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 							<div style="font-size: 12px; font-weight: 700; color: #94a3b8; margin-bottom: 10px;">
 								Exact Built-in PHP GD Output (1000&times;2100 px)
 							</div>
-							<div style="width: 100%; max-width: 300px; margin-bottom: 10px; display: flex; gap: 6px;">
+							<div style="width: 100%; max-width: 300px; margin-bottom: 8px; display: flex; gap: 6px;">
 								<input type="text" id="ysf-vd-sample-title" value="COZY GRANNY BLANKET" placeholder="Sample Title" style="flex: 1; padding: 5px 8px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700;">
 								<input type="color" id="ysf-vd-sample-color" value="<?php echo esc_attr( $settings['badge_color'] ?: '#C86D51' ); ?>" style="width: 36px; height: 28px; border: none; border-radius: 4px; cursor: pointer;">
+							</div>
+							<div style="width: 100%; max-width: 300px; margin-bottom: 10px;">
+								<input type="text" id="ysf-vd-sample-image" value="<?php echo esc_attr( $sample_preview_image ); ?>" placeholder="Sample Craft Photo URL" style="width: 100%; padding: 5px 8px; border-radius: 6px; border: none; font-size: 11px; color: #334155;">
 							</div>
 							<div style="width: 280px; height: 588px; border-radius: 14px; overflow: hidden; background: #1e293b; border: 3px solid #334155; display: flex; align-items: center; justify-content: center;">
 								<img id="ysf-vd-preview-img" src="" alt="Click Render Live Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;">
@@ -2731,197 +2678,8 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 						</div>
 					</div>
 				</div>
-
-				<!-- SUB-STUDIO B: FREE-FORM HTML/CSS CODE EDITOR -->
-				<div id="ysf-studio-html" style="display: none;">
-				<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px;">
-					<div>
-						<h3 style="font-size: 17px; margin: 0 0 4px 0;">Pinterest Pin HTML/CSS Code Templates</h3>
-						<p style="color: #64748b; margin: 0;">
-							Rendered directly in your Browser (0 MB VPS RAM) — 1000&times;2100 px vertical format.
-						</p>
-					</div>
-					<div>
-						<button type="button" class="ysf-btn" id="ysf-copy-ai-prompt-btn" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); border-color: #4f46e5; box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);">
-							<span class="dashicons dashicons-superhero"></span> Copy Master AI Design Prompt
-						</button>
-					</div>
-				</div>
-
-				<!-- AI Prompt Assistant Box -->
-				<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
-					<div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;" onclick="var box = document.getElementById('ysf-ai-prompt-box'); box.style.display = box.style.display === 'none' ? 'block' : 'none';">
-						<div>
-							<strong style="color: #1e293b; font-size: 14px;">💡 Want fresh viral Pin designs from Claude, ChatGPT, or Gemini?</strong>
-							<p style="margin: 3px 0 0 0; color: #64748b; font-size: 12px;">Click here to expand the battle-tested Master AI Prompt or click the button above to copy it with 1-click!</p>
-						</div>
-						<span class="dashicons dashicons-arrow-down-alt2" style="color: #6366f1;"></span>
-					</div>
-					<div id="ysf-ai-prompt-box" style="display: none; margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 14px;">
-						<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-							<span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6366f1;">Master AI Prompt (Ready to paste into any model):</span>
-							<button type="button" class="ysf-btn ysf-btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="ysfCopyPromptText(this)">Copy Prompt</button>
-						</div>
-						<pre id="ysf-master-ai-prompt-text" style="background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 6px; font-size: 12px; line-height: 1.5; max-height: 280px; overflow-y: auto; white-space: pre-wrap; font-family: monospace;">You are an elite Pinterest Pin Designer and Senior Frontend CSS Architect specializing in ultra-high CTR crochet, knitting, and handmade craft viral pins.
-
-Create a brand-new, modern, and high-converting vertical Pinterest Pin HTML/CSS template optimized for 1000x2100 rendering.
-
-### Technical & Dimension Specifications:
-- Exact Canvas Size: 1000px width by 2100px height.
-- Single self-contained HTML block (no external JavaScript).
-- All CSS styles MUST be self-contained in a &lt;style&gt; tag at the top or inline styles.
-- Only load Google Fonts using @import url(...) at the top of &lt;style&gt;.
-- Fast, clean, semantic HTML structure using Flexbox or absolute positioning.
-
-### Required Template Placeholders:
-You MUST integrate these 4 exact placeholders in your template:
-1. {{IMAGE_URL}} : URL of the competitor's high-resolution crochet photograph.
-2. {{TITLE_DESIGN}} : Punchy 3-word uppercase crochet headline (e.g. "MODERN DASH BLANKET").
-3. {{SITE_NAME}} : Website domain badge (e.g. "madewithsaly.com" or custom text).
-4. {{BADGE_COLOR}} : Dynamic brand accent hex color (e.g. "#27A3F5", "#E11D48").
-
-### Viral Design & Psychology Rules:
-1. Massive, High-Contrast Typography: The headline must be readable on mobile Pinterest in under 1 second (use fonts like Playfair Display, Montserrat 900, Plus Jakarta Sans, or Bebas Neue).
-2. Photo Focus: The crochet photo must dominate 60% to 75% of the total canvas.
-3. Text Readability: Always use strong contrast backing, solid badge cards, dark pill overlays, or text-shadows so text is 100% readable.
-4. Branding Badge: Clean pill badge featuring {{SITE_NAME}}, positioned at the bottom or top center.
-
-Return ONLY the complete HTML/CSS code snippet ready to paste directly into the YSF Crochet Spy Pin Template editor. Do not wrap in conversational markdown.</pre>
-					</div>
-				</div>
-
-				<!-- Multi-Design Selector Control Bar -->
-				<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-					<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-						<label style="font-weight: 700; font-size: 13px; color: #1e293b;">Select Design to Edit:</label>
-						<select id="ysf-design-selector" style="font-weight: 600; padding: 6px 12px; border-radius: 6px; border: 1px solid #cbd5e1; min-width: 280px; font-size: 13px;">
-							<?php foreach ( $templates as $idx => $tmpl ) : ?>
-								<option value="<?php echo esc_attr( $idx ); ?>"><?php echo esc_html( $tmpl['name'] ); ?></option>
-							<?php endforeach; ?>
-						</select>
-						<button type="button" class="ysf-btn" id="ysf-open-preview-btn" style="background: #0284c7; padding: 6px 14px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 6px rgba(2,132,199,0.35);">
-							<span class="dashicons dashicons-visibility"></span> 👁️ Live Preview Design
-						</button>
-						<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-add-design-btn" style="font-size: 12px; padding: 6px 12px;">
-							<span class="dashicons dashicons-plus-alt2"></span> Add New Design
-						</button>
-						<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-delete-design-btn" style="font-size: 12px; padding: 6px 12px; color: #dc2626;" title="Delete currently selected design">
-							<span class="dashicons dashicons-trash"></span> Delete Design
-						</button>
-					</div>
-
-					<div style="display: flex; align-items: center; gap: 8px;">
-						<span style="font-size: 12px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 14px; font-weight: 700;">
-							🔄 Rotation: <?php echo ! empty( $settings['template_rotation'] ) ? 'ACTIVE (' . count( $templates ) . ' Designs)' : 'OFF'; ?>
-						</span>
-					</div>
-				</div>
-
-				<div class="ysf-form-group" style="margin-bottom: 12px;">
-					<label>Design Name / Label:</label>
-					<input type="text" id="ysf_design_name" value="<?php echo esc_attr( $templates[0]['name'] ?? 'Design 1' ); ?>" style="max-width: 500px; font-weight: 600;">
-				</div>
-
-				<p style="color: #64748b; font-size: 13px; margin-bottom: 10px;">
-					Available placeholders: <code>{{IMAGE_URL}}</code> (High-res craft photo), <code>{{TITLE_DESIGN}}</code> (Punchy 3-word title), <code>{{SITE_NAME}}</code> (Brand name or domain), <code>{{BADGE_COLOR}}</code> (Rotated brand hex color).
-				</p>
-
-				<form id="ysf-multi-template-form">
-					<textarea id="pin_template_editor" class="ysf-code-editor"><?php echo esc_textarea( $templates[0]['html'] ?? '' ); ?></textarea>
-					<div style="margin-top: 15px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-						<button type="button" class="ysf-btn" id="ysf-btn-preview-bottom" style="background: #0284c7; padding: 10px 22px; font-size: 14px; font-weight: 700;">
-							<span class="dashicons dashicons-visibility"></span> 👁️ Live Preview Design (1000&times;2100)
-						</button>
-						<button type="button" class="ysf-btn" id="ysf-btn-save-all-templates" style="padding: 10px 24px; font-size: 14px;">
-							<span class="dashicons dashicons-saved"></span> Save All HTML Designs
-						</button>
-						<span id="ysf-template-status" style="font-weight: 600;"></span>
-					</div>
-				</form>
-				</div>
 			</div>
 		</div>
-
-		<!-- LIVE PIN PREVIEW MODAL -->
-		<div id="ysf-preview-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(5px); z-index: 999999; overflow-y: auto; padding: 30px 15px; box-sizing: border-box;">
-			<div style="max-width: 980px; margin: 0 auto; background: #ffffff; border-radius: 16px; box-shadow: 0 30px 70px rgba(0,0,0,0.5); overflow: hidden; display: flex; flex-direction: column; border: 1px solid #334155;">
-				<!-- Modal Header -->
-				<div style="background: #0f172a; color: #ffffff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b;">
-					<div style="display: flex; align-items: center; gap: 10px;">
-						<span class="dashicons dashicons-visibility" style="color: #38bdf8; font-size: 24px; width: 24px; height: 24px;"></span>
-						<strong style="font-size: 16px; letter-spacing: 0.3px;">Live Pin Template Preview &bull; 1000 &times; 2100 px Pinterest Canvas</strong>
-					</div>
-					<button type="button" id="ysf-close-preview-modal" style="background: none; border: none; color: #94a3b8; font-size: 28px; cursor: pointer; line-height: 1; padding: 0 5px;" title="Close Preview">&times;</button>
-				</div>
-
-				<!-- Modal Body: Left Controls & Right Scaled Frame -->
-				<div style="display: flex; gap: 24px; padding: 24px; flex-wrap: wrap; background: #f8fafc; align-items: flex-start;">
-					<!-- Left Side: Controls & Actions -->
-					<div style="flex: 1; min-width: 320px; background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
-						<h3 style="margin: 0 0 14px 0; font-size: 15px; color: #0f172a; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px;">
-							🎨 Test with Live Sample Data
-						</h3>
-
-						<div class="ysf-form-group" style="margin-bottom: 12px;">
-							<label style="font-size: 12px; font-weight: 700; color: #475569;">Sample Pattern Headline <code>{{TITLE_DESIGN}}</code>:</label>
-							<input type="text" id="ysf-pv-title" value="THUNFISCH NUDELSALAT REZEPT" style="width: 100%; font-size: 13px; font-weight: 700;">
-						</div>
-
-						<div class="ysf-form-group" style="margin-bottom: 12px;">
-							<label style="font-size: 12px; font-weight: 700; color: #475569;">Brand Name / Domain <code>{{SITE_NAME}}</code>:</label>
-							<input type="text" id="ysf-pv-brand" value="<?php echo esc_attr( $settings['site_brand_name'] ?: 'elenarezepte.com' ); ?>" style="width: 100%; font-size: 13px;">
-						</div>
-
-						<div class="ysf-form-group" style="margin-bottom: 14px;">
-							<label style="font-size: 12px; font-weight: 700; color: #475569;">Accent Brand Color <code>{{BADGE_COLOR}}</code>:</label>
-							<div style="display: flex; gap: 8px; align-items: center;">
-								<input type="color" id="ysf-pv-color-picker" value="<?php echo esc_attr( $settings['badge_color'] ?: '#27A3F5' ); ?>" style="width: 40px; height: 35px; border-radius: 6px; border: 1px solid #cbd5e1; cursor: pointer; padding: 0;">
-								<input type="text" id="ysf-pv-color-text" value="<?php echo esc_attr( $settings['badge_color'] ?: '#27A3F5' ); ?>" style="width: 110px; font-family: monospace; font-weight: 700; font-size: 13px;">
-							</div>
-						</div>
-
-						<div class="ysf-form-group" style="margin-bottom: 18px;">
-							<label style="font-size: 12px; font-weight: 700; color: #475569;">Sample Food Photo <code>{{IMAGE_URL}}</code>:</label>
-							<select id="ysf-pv-image-preset" style="width: 100%; font-size: 12px; margin-bottom: 8px;">
-								<option value="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=80">Tuna Pasta Salad Bowl</option>
-								<option value="https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=1000&q=80">Berry Cheesecake Dessert</option>
-								<option value="https://images.unsplash.com/photo-1621996346565-e3d5d628148b?auto=format&fit=crop&w=1000&q=80">Creamy Pasta Alfredo</option>
-								<option value="https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1000&q=80">Cheesy Pizza Calzone</option>
-								<option value="custom">Custom Image URL...</option>
-							</select>
-							<input type="text" id="ysf-pv-custom-image" value="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=80" style="width: 100%; font-size: 12px;">
-						</div>
-
-						<div style="background: #f1f5f9; padding: 12px; border-radius: 8px; margin-bottom: 16px; border: 1px solid #e2e8f0;">
-							<p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.4;">
-								💡 <strong>Pasting from Claude / ChatGPT / Gemini?</strong> Preview it here first! If you like the design, click <strong>"Add as New Design"</strong> below to save it into your rotation!
-							</p>
-						</div>
-
-						<div style="display: flex; flex-direction: column; gap: 10px;">
-							<button type="button" class="ysf-btn" id="ysf-pv-btn-add-as-new" style="background: #10b981; font-size: 13px; font-weight: 700; justify-content: center; padding: 12px; box-shadow: 0 2px 8px rgba(16,185,129,0.3);">
-								<span class="dashicons dashicons-plus-alt2"></span> ➕ Add As New Design Template
-							</button>
-							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-pv-btn-update-current" style="font-size: 13px; font-weight: 600; justify-content: center; padding: 10px;">
-								<span class="dashicons dashicons-saved"></span> Save to Current Selected Design
-							</button>
-						</div>
-					</div>
-
-					<!-- Right Side: Scaled Pin Canvas Device View -->
-					<div style="flex: 1; min-width: 360px; display: flex; flex-direction: column; align-items: center;">
-						<div style="font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
-							<span class="dashicons dashicons-smartphone" style="font-size: 16px; width: 16px; height: 16px;"></span>
-							Exact Scaled Canvas Preview (Ratio 1:2.1)
-						</div>
-
-						<!-- Device Canvas Viewport -->
-						<div style="width: 360px; height: 756px; border-radius: 20px; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.3); border: 4px solid #1e293b; background: #000; position: relative;">
-							<iframe id="ysf-pin-preview-iframe" style="width: 1000px; height: 2100px; border: none; transform: scale(0.36); transform-origin: top left; pointer-events: none; background: #fff;"></iframe>
-						</div>
-					</div>
-				</div>
-			</div>
 
 		<script>
 		jQuery(document).ready(function($) {
@@ -2935,7 +2693,11 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				$('.ysf-tab-btn').removeClass('active');
 				$('.ysf-tab-pane').removeClass('active');
 				$(this).addClass('active');
-				$('#' + $(this).data('tab')).addClass('active');
+				const targetTab = $(this).data('tab');
+				$('#' + targetTab).addClass('active');
+				if (targetTab === 'tab-template' && !$('#ysf-vd-preview-img').attr('src')) {
+					renderVisualServerPreview();
+				}
 			});
 
 			$('#ysf-goto-settings-btn').on('click', function() {
@@ -3133,26 +2895,6 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				});
 			});
 
-			$('#ysf-copy-ai-prompt-btn').on('click', function() {
-				const promptText = $('#ysf-master-ai-prompt-text').text();
-				navigator.clipboard.writeText(promptText).then(function() {
-					const btn = $('#ysf-copy-ai-prompt-btn');
-					const orig = btn.html();
-					btn.html('<span class="dashicons dashicons-yes-alt"></span> Prompt Copied to Clipboard!');
-					setTimeout(function() { btn.html(orig); }, 2500);
-				});
-			});
-
-			window.ysfCopyPromptText = function(btn) {
-				const promptText = $('#ysf-master-ai-prompt-text').text();
-				navigator.clipboard.writeText(promptText).then(function() {
-					const $b = $(btn);
-					const orig = $b.text();
-					$b.text('Copied!');
-					setTimeout(function() { $b.text(orig); }, 2000);
-				});
-			};
-
 			// Color Swatches Live Visualizer
 			function updateColorSwatches() {
 				const val = $('#ysf_badge_colors').val() || '';
@@ -3179,199 +2921,6 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 						btn.prop('disabled', false).text('🔄 Retry');
 					}
 				});
-			});
-
-			// Multi-Design Template Manager
-			let templatesData = <?php echo wp_json_encode( $templates ); ?> || [];
-			let currentTemplateIdx = 0;
-
-			function refreshTemplateUI() {
-				if (!templatesData[currentTemplateIdx]) currentTemplateIdx = 0;
-				const current = templatesData[currentTemplateIdx];
-				$('#ysf_design_name').val(current.name);
-				$('#pin_template_editor').val(current.html);
-				$('#ysf-design-selector').val(currentTemplateIdx);
-			}
-
-			$('#ysf_design_name').on('input', function() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].name = $(this).val();
-					$('#ysf-design-selector option:selected').text($(this).val());
-				}
-			});
-
-			$('#pin_template_editor').on('input', function() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].html = $(this).val();
-				}
-			});
-
-			$('#ysf-design-selector').on('change', function() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].name = $('#ysf_design_name').val();
-					templatesData[currentTemplateIdx].html = $('#pin_template_editor').val();
-				}
-				currentTemplateIdx = parseInt($(this).val(), 10) || 0;
-				refreshTemplateUI();
-			});
-
-			$('#ysf-add-design-btn').on('click', function() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].name = $('#ysf_design_name').val();
-					templatesData[currentTemplateIdx].html = $('#pin_template_editor').val();
-				}
-				const newId = templatesData.length + 1;
-				const cloneHtml = templatesData[0] ? templatesData[0].html : '';
-				const newTmpl = {
-					id: newId,
-					name: 'Design ' + newId + ' — Custom Layout',
-					html: cloneHtml
-				};
-				templatesData.push(newTmpl);
-				currentTemplateIdx = templatesData.length - 1;
-
-				$('#ysf-design-selector').append('<option value="' + currentTemplateIdx + '">' + newTmpl.name + '</option>');
-				refreshTemplateUI();
-			});
-
-			$('#ysf-delete-design-btn').on('click', function() {
-				if (templatesData.length <= 1) {
-					alert('You must have at least one Pin template design!');
-					return;
-				}
-				if (!confirm('Are you sure you want to delete this design template?')) return;
-				templatesData.splice(currentTemplateIdx, 1);
-				currentTemplateIdx = Math.max(0, currentTemplateIdx - 1);
-				$('#ysf-design-selector').empty();
-				templatesData.forEach(function(t, idx) {
-					$('#ysf-design-selector').append('<option value="' + idx + '">' + t.name + '</option>');
-				});
-				refreshTemplateUI();
-			});
-
-			$('#ysf-btn-save-all-templates').on('click', function() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].name = $('#ysf_design_name').val();
-					templatesData[currentTemplateIdx].html = $('#pin_template_editor').val();
-				}
-				const btn = $(this);
-				btn.prop('disabled', true).text('Saving All Designs...');
-				$('#ysf-template-status').text('').css('color', '#2563eb').show();
-
-				$.post(ajaxurl, {
-					action: 'ysf_crochet_save_templates',
-					nonce: nonce,
-					templates: JSON.stringify(templatesData)
-				}, function(res) {
-					btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Pin Designs');
-					if (res.success) {
-						$('#ysf-template-status').text(res.data.message).css('color', '#10b981');
-						setTimeout(function() { $('#ysf-template-status').fadeOut(); }, 3000);
-					} else {
-						$('#ysf-template-status').text('Error: ' + res.data).css('color', '#ef4444');
-					}
-				}).fail(function() {
-					btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Pin Designs');
-					$('#ysf-template-status').text('Network error.').css('color', '#ef4444');
-				});
-			});
-
-			// --- LIVE PIN PREVIEW ENGINE ---
-			function renderLivePreview() {
-				const rawHtml = $('#pin_template_editor').val() || '';
-				const title = $('#ysf-pv-title').val() || 'THUNFISCH NUDELSALAT REZEPT';
-				const brand = $('#ysf-pv-brand').val() || 'elenarezepte.com';
-				const color = $('#ysf-pv-color-text').val() || '#27A3F5';
-				const img = $('#ysf-pv-custom-image').val() || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=80';
-
-				const compiled = rawHtml
-					.replace(/\{\{IMAGE_URL\}\}/g, img)
-					.replace(/\{\{TITLE_DESIGN\}\}/g, title)
-					.replace(/\{\{SITE_NAME\}\}/g, brand)
-					.replace(/\{\{BADGE_COLOR\}\}/g, color);
-
-				const iframe = document.getElementById('ysf-pin-preview-iframe');
-				if (iframe) {
-					const doc = iframe.contentDocument || iframe.contentWindow.document;
-					doc.open();
-					doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{margin:0;padding:0;overflow:hidden;}</style></head><body>' + compiled + '</body></html>');
-					doc.close();
-				}
-			}
-
-			function openPreviewModal() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].name = $('#ysf_design_name').val();
-					templatesData[currentTemplateIdx].html = $('#pin_template_editor').val();
-				}
-				$('#ysf-preview-modal').fadeIn(200);
-				setTimeout(renderLivePreview, 100);
-			}
-
-			$('#ysf-open-preview-btn, #ysf-btn-preview-bottom').on('click', openPreviewModal);
-
-			$('#ysf-close-preview-modal').on('click', function() {
-				$('#ysf-preview-modal').fadeOut(200);
-			});
-
-			$('#ysf-preview-modal').on('click', function(e) {
-				if ($(e.target).is('#ysf-preview-modal')) {
-					$('#ysf-preview-modal').fadeOut(200);
-				}
-			});
-
-			$('#ysf-pv-title, #ysf-pv-brand, #ysf-pv-custom-image').on('input', renderLivePreview);
-
-			$('#ysf-pv-color-picker').on('input change', function() {
-				$('#ysf-pv-color-text').val($(this).val());
-				renderLivePreview();
-			});
-
-			$('#ysf-pv-color-text').on('input change', function() {
-				const val = $(this).val();
-				if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
-					$('#ysf-pv-color-picker').val(val);
-				}
-				renderLivePreview();
-			});
-
-			$('#ysf-pv-image-preset').on('change', function() {
-				const val = $(this).val();
-				if (val !== 'custom') {
-					$('#ysf-pv-custom-image').val(val);
-					renderLivePreview();
-				}
-			});
-
-			$('#ysf-pv-btn-add-as-new').on('click', function() {
-				const currentHtml = $('#pin_template_editor').val();
-				const newId = templatesData.length + 1;
-				const namePrompt = prompt('Enter a name for this new Design:', 'Design ' + newId + ' — AI Custom Design');
-				if (!namePrompt) return;
-
-				const newTmpl = {
-					id: newId,
-					name: namePrompt,
-					html: currentHtml
-				};
-				templatesData.push(newTmpl);
-				currentTemplateIdx = templatesData.length - 1;
-
-				$('#ysf-design-selector').append('<option value="' + currentTemplateIdx + '">' + newTmpl.name + '</option>');
-				refreshTemplateUI();
-				$('#ysf-preview-modal').fadeOut(200);
-
-				// Auto-save all templates immediately
-				$('#ysf-btn-save-all-templates').trigger('click');
-			});
-
-			$('#ysf-pv-btn-update-current').on('click', function() {
-				if (templatesData[currentTemplateIdx]) {
-					templatesData[currentTemplateIdx].name = $('#ysf_design_name').val();
-					templatesData[currentTemplateIdx].html = $('#pin_template_editor').val();
-				}
-				$('#ysf-preview-modal').fadeOut(200);
-				$('#ysf-btn-save-all-templates').trigger('click');
 			});
 
 			$('#ysf-quick-toggle-autopilot').on('click', function() {
@@ -3425,20 +2974,6 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				const id = $(this).data('id');
 				if (!confirm('Delete this item?')) return;
 				$.post(ajaxurl, { action: 'ysf_crochet_delete_item', nonce: nonce, id: id }, function() { location.reload(); });
-			});
-
-			// --- TAB 4: STUDIO SUB-MODE SWITCHER (VISUAL vs HTML/CSS) ---
-			$('.ysf-studio-mode-btn').on('click', function() {
-				const mode = $(this).data('studio');
-				$('.ysf-studio-mode-btn').css({ background: '#e2e8f0', color: '#1e293b' });
-				$(this).css({ background: '#0f172a', color: '#fff' });
-				if (mode === 'visual') {
-					$('#ysf-studio-html').hide();
-					$('#ysf-studio-visual').show();
-				} else {
-					$('#ysf-studio-visual').hide();
-					$('#ysf-studio-html').show();
-				}
 			});
 
 			// --- VISUAL PIN STUDIO (ZERO-RAM PHP GD BUILDER) ---
@@ -3513,7 +3048,7 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				if (!d) return;
 				const $btn = $('#ysf-vd-preview-btn');
 				$btn.prop('disabled', true).text('Rendering...');
-				const sampleImg = $('#ysf-pv-custom-image').val() || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=80';
+				const sampleImg = $('#ysf-vd-sample-image').val() || '<?php echo esc_js( $sample_preview_image ); ?>';
 				$.post(ajaxurl, {
 					action: 'ysf_crochet_preview_visual_design',
 					nonce: nonce,
@@ -3677,69 +3212,6 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				}).fail(function() {
 					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
 				});
-			});
-
-			// --- BROWSER ZERO-RAM HTML-TO-PNG QUEUE RENDERER ---
-			const pendingBrowserQueue = <?php echo wp_json_encode( $pending_html_renders ); ?> || [];
-
-			async function renderHtmlToPngDataUrl(htmlContent) {
-				if (typeof window.modernScreenshot === 'undefined' || !window.modernScreenshot.domToPng) {
-					throw new Error('Browser screenshot library not loaded.');
-				}
-				const sandbox = document.createElement('div');
-				sandbox.style.cssText = 'position:fixed; left:-99999px; top:0; width:1000px; height:2100px; overflow:hidden; background:#fff; z-index:-1;';
-				sandbox.innerHTML = htmlContent;
-				document.body.appendChild(sandbox);
-
-				try {
-					const imgs = Array.from(sandbox.querySelectorAll('img'));
-					await Promise.all(imgs.map(function(img) {
-						if (img.complete) return Promise.resolve();
-						return new Promise(function(resolve) {
-							img.onload = resolve;
-							img.onerror = resolve;
-							setTimeout(resolve, 4000);
-						});
-					}));
-					if (document.fonts && document.fonts.ready) {
-						await document.fonts.ready;
-					}
-					await new Promise(function(r) { setTimeout(r, 250); });
-					const targetEl = sandbox.querySelector('div') || sandbox;
-					return await window.modernScreenshot.domToPng(targetEl, { width: 1000, height: 2100, scale: 1 });
-				} finally {
-					document.body.removeChild(sandbox);
-				}
-			}
-
-			$('#ysf-btn-render-browser-queue').on('click', async function() {
-				const $btn = $(this);
-				const $status = $('#ysf-browser-render-status');
-				$btn.prop('disabled', true);
-				let doneCount = 0;
-
-				for (let i = 0; i < pendingBrowserQueue.length; i++) {
-					const item = pendingBrowserQueue[i];
-					$status.text('Rendering Pin ' + (i + 1) + ' of ' + pendingBrowserQueue.length + ': ' + (item.title_design || '') + '...');
-					try {
-						const dataUrl = await renderHtmlToPngDataUrl(item.html);
-						await $.post(ajaxurl, {
-							action: 'ysf_crochet_upload_browser_pin',
-							nonce: nonce,
-							item_id: item.item_id,
-							post_id: item.post_id,
-							title_design: item.title_design,
-							post_title: item.post_title,
-							image_data: dataUrl
-						});
-						doneCount++;
-					} catch (err) {
-						console.error('Browser render error:', err);
-					}
-				}
-
-				$status.text('✅ Rendered ' + doneCount + ' HTML Pins in your browser (0 MB VPS RAM)! Reloading...');
-				setTimeout(function() { location.reload(); }, 1000);
 			});
 
 					});
