@@ -8,7 +8,7 @@
  * - YSF Recipe Manager Pro Integration (Creates clean recipe cards with print button)
  * - Dynamic 3-Word Title Generator (Pure PHP keyword extraction)
  * - Local HTML-to-Image Pin Generator (Uses VPS local 127.0.0.1:4000 for $0)
- * - Apify CSV Bulk Import & Anti-Ban Background Worker
+ * - CSV Bulk Import & Anti-Ban Background Worker
  * - 1-Click Pinterest CSV Export & Google Sheets Webhook Sync
  *
  * @package YSF_Blog
@@ -481,7 +481,24 @@ HTML;
 			wp_send_json_error( 'Cannot open CSV file.' );
 		}
 
-		$header = fgetcsv( $handle, 0, ',' );
+		// Auto-detect CSV delimiter (comma, semicolon, or tab) for Excel/Google Sheets compatibility
+		$first_line = fgets( $handle );
+		if ( false === $first_line ) {
+			fclose( $handle );
+			wp_send_json_error( 'Empty CSV.' );
+		}
+		$delimiter = ',';
+		$comma_count = substr_count( $first_line, ',' );
+		$semi_count  = substr_count( $first_line, ';' );
+		$tab_count   = substr_count( $first_line, "\t" );
+		if ( $semi_count > $comma_count && $semi_count >= $tab_count ) {
+			$delimiter = ';';
+		} elseif ( $tab_count > $comma_count && $tab_count > $semi_count ) {
+			$delimiter = "\t";
+		}
+		rewind( $handle );
+
+		$header = fgetcsv( $handle, 0, $delimiter );
 		if ( ! $header ) {
 			fclose( $handle );
 			wp_send_json_error( 'Empty CSV.' );
@@ -526,7 +543,7 @@ HTML;
 		$inserted = 0;
 		$skipped = 0;
 
-		while ( ( $row = fgetcsv( $handle, 0, ',' ) ) !== false ) {
+		while ( ( $row = fgetcsv( $handle, 0, $delimiter ) ) !== false ) {
 			$raw_url = isset( $row[ $url_idx ] ) ? trim( $row[ $url_idx ] ) : '';
 			if ( empty( $raw_url ) || ! filter_var( $raw_url, FILTER_VALIDATE_URL ) ) {
 				continue;
@@ -2226,7 +2243,7 @@ HTML;
 			<!-- Navigation Tabs -->
 			<div class="ysf-tabs-nav">
 				<button class="ysf-tab-btn active" data-tab="tab-queue">📊 1. Sheet &amp; Pinterest Pins</button>
-				<button class="ysf-tab-btn" data-tab="tab-upload">📥 2. Import Apify CSV / Single URL</button>
+				<button class="ysf-tab-btn" data-tab="tab-upload">📥 2. Import CSV / Single URL</button>
 				<button class="ysf-tab-btn" data-tab="tab-settings">⚙️ 3. Auto-Pilot Settings</button>
 				<button class="ysf-tab-btn" data-tab="tab-template">🎨 4. Pin Design Studio</button>
 			</div>
@@ -2332,7 +2349,7 @@ HTML;
 						</thead>
 						<tbody id="ysf-queue-body">
 							<?php if ( empty( $recent_items ) ) : ?>
-								<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 40px;">No pins in sheet yet. Import an Apify CSV or scrape a single URL to populate your sheet.</td></tr>
+								<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 40px;">No pins in sheet yet. Import a CSV file or scrape a single URL to populate your sheet.</td></tr>
 							<?php else : ?>
 								<?php foreach ( $recent_items as $row ) : 
 									$row_status = in_array( $row->status, array( 'wajd', 'completed' ), true ) ? 'wajd' : $row->status;
@@ -2431,17 +2448,74 @@ HTML;
 			</div>
 			<!-- TAB 2: UPLOAD & SCRAPE -->
 			<div id="tab-upload" class="ysf-tab-pane">
-				<h2 style="font-size: 18px; margin-top: 0;">Bulk Import From Apify CSV</h2>
-				<p style="color: #64748b; margin-bottom: 20px;">Upload your Pinterest pins CSV exported from Apify. The system will auto-detect Title, Destination URL, and Image columns, remove duplicates, and enqueue them into the auto-pilot queue.</p>
+				<div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+					<div>
+						<h2 style="font-size: 18px; margin: 0 0 6px 0;">Bulk Import From CSV</h2>
+						<p style="color: #64748b; margin: 0;">Upload any standard CSV file (<code>.csv</code>, UTF-8 — comma or semicolon separated). The importer auto-detects your columns, skips duplicate URLs, and queues them for Auto-Pilot.</p>
+					</div>
+					<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-download-sample-csv" style="white-space: nowrap;">
+						<span class="dashicons dashicons-download" style="font-size: 16px; width: 16px; height: 16px;"></span> Download Sample CSV Template
+					</button>
+				</div>
+
+				<!-- Clean CSV Template Explanation Box -->
+				<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #2563eb; border-radius: 8px; padding: 14px 18px; margin-bottom: 20px;">
+					<div style="font-weight: 700; color: #1e293b; font-size: 13.5px; margin-bottom: 8px;">📋 Required &amp; Optional CSV Columns (First Row Header)</div>
+					<div style="overflow-x: auto;">
+						<table style="width: 100%; border-collapse: collapse; font-size: 12.5px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px;">
+							<thead>
+								<tr style="background: #f1f5f9; text-align: left; color: #334155;">
+									<th style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0;">Recommended Column</th>
+									<th style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0;">Status</th>
+									<th style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0;">Also Accepted Aliases</th>
+									<th style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0;">Example Value</th>
+								</tr>
+							</thead>
+							<tbody style="color: #475569;">
+								<tr>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Destination URL</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><span style="background: #fee2e2; color: #b91c1c; padding: 2px 7px; border-radius: 99px; font-weight: 600; font-size: 11px;">Required</span></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Link</code>, <code>URL</code>, <code>Source URL</code>, <code>Article URL</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>https://example.com/cozy-blanket-pattern/</code></td>
+								</tr>
+								<tr>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Title</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><span style="background: #e0f2fe; color: #0369a1; padding: 2px 7px; border-radius: 99px; font-weight: 600; font-size: 11px;">Optional</span></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Pin Title</code>, <code>Name</code>, <code>SEO Title</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;">Cozy Granny Square Blanket Pattern</td>
+								</tr>
+								<tr>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Description</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><span style="background: #e0f2fe; color: #0369a1; padding: 2px 7px; border-radius: 99px; font-weight: 600; font-size: 11px;">Optional</span></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Pin Description</code>, <code>Desc</code>, <code>Note</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;">Easy beginner crochet blanket with step-by-step guide...</td>
+								</tr>
+								<tr>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Image URL</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><span style="background: #e0f2fe; color: #0369a1; padding: 2px 7px; border-radius: 99px; font-weight: 600; font-size: 11px;">Optional</span></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>Image</code>, <code>Pin Image</code>, <code>Media URL</code></td>
+									<td style="padding: 7px 10px; border-bottom: 1px solid #f1f5f9;"><code>https://i.pinimg.com/originals/.../photo.jpg</code></td>
+								</tr>
+								<tr>
+									<td style="padding: 7px 10px;"><code>Board Name</code></td>
+									<td style="padding: 7px 10px;"><span style="background: #e0f2fe; color: #0369a1; padding: 2px 7px; border-radius: 99px; font-weight: 600; font-size: 11px;">Optional</span></td>
+									<td style="padding: 7px 10px;"><code>Board</code>, <code>Pinterest Board</code></td>
+									<td style="padding: 7px 10px;">Crochet Blankets &amp; Afghans (auto-detected if empty)</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<p style="color: #64748b; font-size: 12px; margin: 8px 0 0 0;">💡 Tip: Export from Google Sheets or Excel as <strong>CSV (UTF-8)</strong>. Column order does not matter — only <code>Destination URL</code> (or <code>Link</code>) is required; if <code>Title</code>, <code>Image URL</code>, or <code>Board Name</code> are blank, the scraper fills them automatically from the article.</p>
+				</div>
 
 				<form id="ysf-csv-upload-form" enctype="multipart/form-data">
-					<div class="ysf-drop-zone" id="ysf-drop-zone" style="position: relative; overflow: hidden; border: 2px dashed #cbd5e1; padding: 45px 20px; text-align: center; border-radius: 12px; background: #f8fafc; cursor: pointer; transition: all 0.2s;">
+					<div class="ysf-drop-zone" id="ysf-drop-zone" style="position: relative; overflow: hidden; border: 2px dashed #cbd5e1; padding: 40px 20px; text-align: center; border-radius: 12px; background: #f8fafc; cursor: pointer; transition: all 0.2s;">
 						<input type="file" name="csv_file" id="csv_file" accept=".csv,text/csv" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 20;">
 						<div id="ysf-drop-content" style="pointer-events: none; position: relative; z-index: 10;">
 							<span class="dashicons dashicons-upload" id="ysf-drop-icon" style="font-size: 52px; width: 52px; height: 52px; color: #64748b; margin-bottom: 10px;"></span>
-							<h3 id="ysf-drop-title" style="margin: 0 0 8px 0; font-size: 16px; color: #1e293b;">Click to select or drag and drop your Apify CSV file</h3>
+							<h3 id="ysf-drop-title" style="margin: 0 0 8px 0; font-size: 16px; color: #1e293b;">Click to select or drag and drop your CSV file</h3>
 							<p id="ysf-drop-desc" style="color: #64748b; font-size: 13px; margin: 0 0 14px 0;">Supports files up to 1,000+ pins (.csv)</p>
-							<span class="ysf-btn ysf-btn-secondary" style="font-size: 13px; padding: 8px 18px; pointer-events: none;"><span class="dashicons dashicons-media-document" style="font-size: 16px; width: 16px; height: 16px;"></span> Browse Apify CSV File</span>
+							<span class="ysf-btn ysf-btn-secondary" style="font-size: 13px; padding: 8px 18px; pointer-events: none;"><span class="dashicons dashicons-media-document" style="font-size: 16px; width: 16px; height: 16px;"></span> Browse CSV File</span>
 						</div>
 					</div>
 					<div style="margin-top: 20px; display: flex; align-items: center; gap: 15px;">
@@ -2455,7 +2529,7 @@ HTML;
 				<h2 style="font-size: 18px; margin-top: 0;">Instant Single Pattern Scrape</h2>
 				<p style="color: #64748b; margin-bottom: 15px;">Cleanly scrape crochet pattern and generate Pinterest Pin immediately without AI costs:</p>
 				<form id="ysf-single-url-form" style="display: flex; gap: 10px; max-width: 750px;">
-					<input type="text" name="single_url" id="single_url" placeholder="https://annikakocht.de/torte-mit-pilzen-hackfleisch-und-kase/" style="flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px;" required>
+					<input type="text" name="single_url" id="single_url" placeholder="https://example.com/free-crochet-pattern/" style="flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px;" required>
 					<button type="submit" class="ysf-btn" id="ysf-btn-single"><span class="dashicons dashicons-admin-links"></span> Scrape & Publish Now</button>
 				</form>
 				<div id="ysf-single-status" style="margin-top: 10px; font-weight: 600;"></div>
@@ -2866,6 +2940,23 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 					}
 				}, 1000);
 			}
+
+			$('#ysf-download-sample-csv').on('click', function() {
+				const sampleCsv = [
+					'Title,Description,Destination URL,Image URL,Board Name',
+					'"Cozy Granny Square Blanket Pattern","Easy beginner-friendly crochet blanket tutorial with step-by-step stitch guide.","https://example.com/cozy-granny-square-blanket/","https://images.unsplash.com/photo-1584992236310-6edddc08acff?auto=format&fit=crop&w=1000&q=80","Crochet Blankets & Afghans"',
+					'"Cute Amigurumi Teddy Bear Pattern","Quick handmade crochet teddy bear plushie pattern using cotton yarn.","https://example.com/amigurumi-teddy-bear/","https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=1000&q=80","Crochet Amigurumi & Toys"'
+				].join('\n');
+				const blob = new Blob(['\uFEFF' + sampleCsv], { type: 'text/csv;charset=utf-8;' });
+				const url = URL.createObjectURL(blob);
+				const a = document.createElement('a');
+				a.href = url;
+				a.download = 'ysf-pins-template.csv';
+				document.body.appendChild(a);
+				a.click();
+				document.body.removeChild(a);
+				URL.revokeObjectURL(url);
+			});
 
 			const dropZone = $('#ysf-drop-zone');
 			const fileInput = $('#csv_file');
