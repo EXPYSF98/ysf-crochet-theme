@@ -2535,7 +2535,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-json-btn" style="padding: 6px 12px; font-size: 12px;">📤 Copy Design JSON</button>
 						</div>
 						<div style="display: flex; align-items: center; gap: 8px;">
-							<span style="font-size: 12px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 14px; font-weight: 700;">
+							<span id="ysf-vd-rotation-badge" style="font-size: 12px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 14px; font-weight: 700;">
 								🔄 Rotation: <?php echo ! empty( $settings['template_rotation'] ) ? 'ACTIVE (' . count( $visual_designs ) . ' Designs)' : 'OFF'; ?>
 							</span>
 						</div>
@@ -2979,13 +2979,20 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 			// --- VISUAL PIN STUDIO (ZERO-RAM PHP GD BUILDER) ---
 			let visualDesignsData = <?php echo wp_json_encode( $visual_designs ); ?> || [];
 			let currentVisualIdx = 0;
+			let isPreviewingUnsavedJson = false;
+			const rotationEnabled = <?php echo ! empty( $settings['template_rotation'] ) ? 'true' : 'false'; ?>;
 
-			function loadVisualDesignIntoForm() {
-				if (!visualDesignsData[currentVisualIdx]) currentVisualIdx = 0;
-				const d = visualDesignsData[currentVisualIdx];
+			function rebuildVisualSelector() {
+				const $sel = $('#ysf-vd-selector').empty();
+				visualDesignsData.forEach(function(item, i) {
+					$sel.append($('<option>').val(i).text(item.name || ('Design ' + (i + 1))));
+				});
+				$sel.val(currentVisualIdx);
+				$('#ysf-vd-rotation-badge').text(rotationEnabled ? ('🔄 Rotation: ACTIVE (' + visualDesignsData.length + ' Designs)') : '🔄 Rotation: OFF');
+			}
+
+			function populateFormFields(d) {
 				if (!d) return;
-
-				$('#ysf-vd-selector').val(currentVisualIdx);
 				$('#vd_name').val(d.name || '');
 				$('#vd_layout').val(d.layout || 'editorial_polaroid');
 				$('#vd_bg_color_1').val(d.bg_color_1 || '#FDFBF7');
@@ -3014,9 +3021,15 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				$('#vd_footer_text_color').val(d.footer_text_color || '#2E2623');
 			}
 
-			function syncVisualDesignFromForm() {
-				const d = visualDesignsData[currentVisualIdx];
-				if (!d) return null;
+			function loadVisualDesignIntoForm() {
+				if (!visualDesignsData[currentVisualIdx]) currentVisualIdx = 0;
+				isPreviewingUnsavedJson = false;
+				$('#ysf-vd-selector').val(currentVisualIdx);
+				populateFormFields(visualDesignsData[currentVisualIdx]);
+			}
+
+			function readFormDesignObj(baseObj) {
+				const d = JSON.parse(JSON.stringify(baseObj || visualDesignsData[currentVisualIdx] || {}));
 				d.name = $('#vd_name').val();
 				d.layout = $('#vd_layout').val();
 				d.bg_color_1 = $('#vd_bg_color_1').val();
@@ -3043,8 +3056,46 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				return d;
 			}
 
-			function renderVisualServerPreview() {
-				const d = syncVisualDesignFromForm();
+			function syncVisualDesignFromForm() {
+				if (!visualDesignsData[currentVisualIdx]) return null;
+				const updated = readFormDesignObj(visualDesignsData[currentVisualIdx]);
+				visualDesignsData[currentVisualIdx] = updated;
+				return updated;
+			}
+
+			function saveVisualDesignsToServer(syncCurrent) {
+				if (syncCurrent) {
+					syncVisualDesignFromForm();
+					isPreviewingUnsavedJson = false;
+				}
+				const $btn = $('#ysf-vd-save-btn');
+				$btn.prop('disabled', true).text('Saving...');
+				$.post(ajaxurl, {
+					action: 'ysf_crochet_save_visual_designs',
+					nonce: nonce,
+					designs: JSON.stringify(visualDesignsData)
+				}, function(res) {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
+					if (res.success) {
+						if (res.data && Array.isArray(res.data.designs)) {
+							visualDesignsData = res.data.designs;
+							if (currentVisualIdx >= visualDesignsData.length) {
+								currentVisualIdx = Math.max(0, visualDesignsData.length - 1);
+							}
+							rebuildVisualSelector();
+						}
+						$('#ysf-vd-status').text(res.data.message || 'Saved!').css('color', '#10b981').show();
+						setTimeout(function() { $('#ysf-vd-status').fadeOut(); }, 3500);
+					} else {
+						$('#ysf-vd-status').text('Error: ' + res.data).css('color', '#ef4444').show();
+					}
+				}).fail(function() {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
+				});
+			}
+
+			function renderVisualServerPreview(overrideObj) {
+				const d = overrideObj || readFormDesignObj();
 				if (!d) return;
 				const $btn = $('#ysf-vd-preview-btn');
 				$btn.prop('disabled', true).text('Rendering...');
@@ -3076,28 +3127,31 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 			$('#vd_photo_tilt').on('input', function() { $('#vd_tilt_val').text($(this).val()); });
 			$('#vd_title_size').on('input', function() { $('#vd_tsize_val').text($(this).val()); });
 			$('#vd_name').on('input', function() {
-				if (visualDesignsData[currentVisualIdx]) {
+				if (!isPreviewingUnsavedJson && visualDesignsData[currentVisualIdx]) {
 					visualDesignsData[currentVisualIdx].name = $(this).val();
 					$('#ysf-vd-selector option:selected').text($(this).val());
 				}
 			});
 
 			$('#ysf-vd-selector').on('change', function() {
-				syncVisualDesignFromForm();
+				if (!isPreviewingUnsavedJson) {
+					syncVisualDesignFromForm();
+				}
 				currentVisualIdx = parseInt($(this).val(), 10) || 0;
 				loadVisualDesignIntoForm();
 				renderVisualServerPreview();
 			});
 
 			$('#ysf-vd-add').on('click', function() {
-				const current = syncVisualDesignFromForm() || visualDesignsData[0];
+				const current = readFormDesignObj();
 				const clone = JSON.parse(JSON.stringify(current));
 				clone.id = visualDesignsData.length + 1;
 				clone.name = 'Visual ' + clone.id + ' — Custom Creation';
 				visualDesignsData.push(clone);
 				currentVisualIdx = visualDesignsData.length - 1;
-				$('#ysf-vd-selector').append('<option value="' + currentVisualIdx + '">' + clone.name + '</option>');
+				rebuildVisualSelector();
 				loadVisualDesignIntoForm();
+				saveVisualDesignsToServer(false);
 			});
 
 			$('#ysf-vd-delete').on('click', function() {
@@ -3108,11 +3162,10 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				if (!confirm('Delete this Visual Design?')) return;
 				visualDesignsData.splice(currentVisualIdx, 1);
 				currentVisualIdx = Math.max(0, currentVisualIdx - 1);
-				$('#ysf-vd-selector').empty();
-				visualDesignsData.forEach(function(item, i) {
-					$('#ysf-vd-selector').append('<option value="' + i + '">' + item.name + '</option>');
-				});
+				rebuildVisualSelector();
 				loadVisualDesignIntoForm();
+				renderVisualServerPreview();
+				saveVisualDesignsToServer(false);
 			});
 
 			function parseVisualJsonInput(raw) {
@@ -3147,12 +3200,12 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 						alert('Please paste a valid Visual Design JSON object.');
 						return;
 					}
-					const base = syncVisualDesignFromForm() || visualDesignsData[0] || {};
-					visualDesignsData[currentVisualIdx] = Object.assign({}, base, parsed);
-					loadVisualDesignIntoForm();
-					$('#ysf-vd-selector option:selected').text(visualDesignsData[currentVisualIdx].name || ('Design ' + (currentVisualIdx + 1)));
-					renderVisualServerPreview();
-					$('#ysf-vd-status').text('Previewing pasted AI design! Click Save if you like it.').css('color', '#0284c7').show();
+					const base = visualDesignsData[currentVisualIdx] || visualDesignsData[0] || {};
+					const previewObj = Object.assign({}, base, parsed);
+					isPreviewingUnsavedJson = true;
+					populateFormFields(previewObj);
+					renderVisualServerPreview(previewObj);
+					$('#ysf-vd-status').text('Previewing AI design! Click "➕ Save as New Design" to keep it, or "Save All Visual Designs" to replace current.').css('color', '#0284c7').show();
 				} catch (e) {
 					alert('Invalid JSON format: ' + e.message);
 				}
@@ -3163,7 +3216,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				let designObj;
 				try {
 					const parsed = raw && raw.trim() ? parseVisualJsonInput(raw) : null;
-					const base = syncVisualDesignFromForm() || visualDesignsData[0] || {};
+					const base = isPreviewingUnsavedJson ? readFormDesignObj() : (visualDesignsData[currentVisualIdx] || visualDesignsData[0] || {});
 					designObj = parsed ? Object.assign({}, base, parsed) : JSON.parse(JSON.stringify(base));
 				} catch (e) {
 					alert('Invalid JSON format: ' + e.message);
@@ -3175,14 +3228,16 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				}
 				visualDesignsData.push(designObj);
 				currentVisualIdx = visualDesignsData.length - 1;
-				$('#ysf-vd-selector').append('<option value="' + currentVisualIdx + '">' + designObj.name + '</option>');
+				isPreviewingUnsavedJson = false;
+				$('#ysf-vd-json-paste').val('');
+				rebuildVisualSelector();
 				loadVisualDesignIntoForm();
 				renderVisualServerPreview();
-				$('#ysf-vd-save-btn').trigger('click');
+				saveVisualDesignsToServer(false);
 			});
 
 			$('#ysf-vd-json-btn').on('click', function() {
-				const current = syncVisualDesignFromForm();
+				const current = readFormDesignObj();
 				const jsonStr = JSON.stringify(current, null, 2);
 				$('#ysf-vd-json-paste').val(jsonStr);
 				navigator.clipboard.writeText(jsonStr).then(function() {
@@ -3191,27 +3246,12 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				});
 			});
 
-			$('#ysf-vd-preview-btn').on('click', renderVisualServerPreview);
+			$('#ysf-vd-preview-btn').on('click', function() {
+				renderVisualServerPreview();
+			});
 
 			$('#ysf-vd-save-btn').on('click', function() {
-				syncVisualDesignFromForm();
-				const $btn = $(this);
-				$btn.prop('disabled', true).text('Saving...');
-				$.post(ajaxurl, {
-					action: 'ysf_crochet_save_visual_designs',
-					nonce: nonce,
-					designs: JSON.stringify(visualDesignsData)
-				}, function(res) {
-					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
-					if (res.success) {
-						$('#ysf-vd-status').text(res.data.message).css('color', '#10b981').show();
-						setTimeout(function() { $('#ysf-vd-status').fadeOut(); }, 3500);
-					} else {
-						$('#ysf-vd-status').text('Error: ' + res.data).css('color', '#ef4444').show();
-					}
-				}).fail(function() {
-					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
-				});
+				saveVisualDesignsToServer(true);
 			});
 
 					});
