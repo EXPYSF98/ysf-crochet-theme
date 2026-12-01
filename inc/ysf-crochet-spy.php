@@ -228,8 +228,7 @@ class YSF_Crochet_Spy_Engine {
 	public function get_settings() {
 		$default_domain = $this->get_default_site_domain();
 		$defaults = array(
-			'render_engine'         => 'auto',
-			'html_image_api'        => 'http://127.0.0.1:4000/html-to-binary',
+			'render_engine'         => 'php_gd',
 			'post_status'           => 'publish',
 			'autopilot_enabled'     => 0,
 			'autopilot_interval'    => 'ysf_crochet_15min',
@@ -246,8 +245,8 @@ class YSF_Crochet_Spy_Engine {
 		if ( empty( $merged['badge_colors'] ) ) {
 			$merged['badge_colors'] = '#C86D51, #7A8B7B, #D49B45, #9B6B78, #2E2623';
 		}
-		if ( ! in_array( $merged['render_engine'], array( 'auto', 'php_gd', 'browser_html', 'local_api' ), true ) ) {
-			$merged['render_engine'] = 'auto';
+		if ( ! in_array( $merged['render_engine'], array( 'php_gd', 'browser_html' ), true ) ) {
+			$merged['render_engine'] = 'php_gd';
 		}
 		return $merged;
 	}
@@ -648,14 +647,13 @@ HTML;
 		}
 		$badge_colors_str = implode( ', ', $clean_colors );
 
-		$render_engine = sanitize_key( $_POST['render_engine'] ?? 'auto' );
-		if ( ! in_array( $render_engine, array( 'auto', 'php_gd', 'browser_html', 'local_api' ), true ) ) {
-			$render_engine = 'auto';
+		$render_engine = sanitize_key( $_POST['render_engine'] ?? 'php_gd' );
+		if ( ! in_array( $render_engine, array( 'php_gd', 'browser_html' ), true ) ) {
+			$render_engine = 'php_gd';
 		}
 
 		$settings = array(
 			'render_engine'         => $render_engine,
-			'html_image_api'        => esc_url_raw( $_POST['html_image_api'] ?? 'http://127.0.0.1:4000/html-to-binary' ),
 			'post_status'           => sanitize_key( $_POST['post_status'] ?? 'publish' ),
 			'autopilot_enabled'     => ! empty( $_POST['autopilot_enabled'] ) ? 1 : 0,
 			'autopilot_interval'    => sanitize_key( $_POST['autopilot_interval'] ?? 'ysf_crochet_15min' ),
@@ -666,7 +664,6 @@ HTML;
 		);
 
 		update_option( 'ysf_crochet_settings', $settings );
-		delete_transient( 'ysf_api_alive_check' );
 		$this->init_cron_worker();
 
 		wp_send_json_success( __( 'Settings saved successfully.', 'ysf-blog' ) );
@@ -1774,35 +1771,9 @@ HTML;
 		$branding    = $this->resolve_pin_branding( $settings, $item_id );
 		$brand_text  = $branding['brand_text'];
 		$badge_color = $branding['badge_color'];
-		$engine      = ! empty( $settings['render_engine'] ) ? $settings['render_engine'] : 'auto';
-		$api_url     = ! empty( $settings['html_image_api'] ) ? trim( $settings['html_image_api'] ) : '';
+		$engine      = ! empty( $settings['render_engine'] ) ? $settings['render_engine'] : 'php_gd';
 
-		// 1. Try External/Local Puppeteer API if requested ('local_api' or 'auto' when alive)
-		$try_api = ( 'local_api' === $engine ) || ( 'auto' === $engine && ! empty( $api_url ) && 'down' !== get_transient( 'ysf_api_alive_check' ) );
-
-		if ( $try_api && ! empty( $api_url ) ) {
-			$html = $this->build_compiled_html( $image_url, $title_design, $brand_text, $badge_color, $settings, $item_id );
-			$res  = wp_remote_post( $api_url, array(
-				'timeout' => ( 'auto' === $engine ) ? 6 : 30,
-				'headers' => array( 'Content-Type' => 'application/json' ),
-				'body'    => wp_json_encode( array( 'html' => $html ) ),
-			) );
-
-			if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
-				$body = wp_remote_retrieve_body( $res );
-				if ( ! empty( $body ) && strlen( $body ) >= 1000 ) {
-					set_transient( 'ysf_api_alive_check', 'up', 10 * MINUTE_IN_SECONDS );
-					return $this->save_pin_png_bytes( $body, $title_design, $post_title );
-				}
-			}
-
-			// Mark unreachable API for 3 minutes in 'auto' mode so WP-Cron stays fast
-			if ( 'auto' === $engine ) {
-				set_transient( 'ysf_api_alive_check', 'down', 3 * MINUTE_IN_SECONDS );
-			}
-		}
-
-		// 2. If Browser HTML/CSS mode is active, queue exact HTML payload for zero-RAM browser upgrade
+		// 1. If Browser HTML/CSS mode is active, queue exact HTML payload for zero-RAM browser upgrade
 		if ( 'browser_html' === $engine && $post_id > 0 ) {
 			$html = $this->build_compiled_html( $image_url, $title_design, $brand_text, $badge_color, $settings, $item_id );
 			update_post_meta( $post_id, '_ysf_pending_html_render', wp_json_encode( array(
@@ -1814,7 +1785,7 @@ HTML;
 			) ) );
 		}
 
-		// 3. Built-in Zero-RAM PHP GD Studio Renderer (instant fallback & 24/7 WP-Cron workhorse!)
+		// 2. Built-in Zero-RAM PHP GD Studio Renderer (24/7 WP-Cron & instant fallback!)
 		$visual_designs = YSF_Pin_Native_Renderer::get_visual_designs();
 		if ( ! empty( $settings['template_rotation'] ) && count( $visual_designs ) > 1 ) {
 			$v_idx  = $item_id > 0 ? ( $item_id % count( $visual_designs ) ) : 0;
@@ -2497,25 +2468,17 @@ HTML;
 							</label>
 						</div>
 
-						<div class="ysf-form-group" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin-bottom: 16px;">
+						<div class="ysf-form-group" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin-bottom: 0;">
 							<label for="ysf_render_engine" style="font-weight: 700; color: #0f172a; display: block; margin-bottom: 6px;">
-								⚡ Pin Image Rendering Engine (Zero-RAM Options — No PM2 Required!)
+								⚡ Pin Image Rendering Engine (Built-in Theme Engine — 0 MB Extra RAM)
 							</label>
 							<select name="render_engine" id="ysf_render_engine" style="max-width: 580px; width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 600; background: #fff;">
-								<option value="auto" <?php selected( $settings['render_engine'], 'auto' ); ?>>⚡ Smart Auto (Recommended — Uses Local API if running, else Built-in PHP GD Studio with 0 MB RAM)</option>
-								<option value="php_gd" <?php selected( $settings['render_engine'], 'php_gd' ); ?>>🎨 Built-in Visual Studio (PHP GD — 0 MB Extra RAM, Works 24/7 on Any Host)</option>
-								<option value="browser_html" <?php selected( $settings['render_engine'], 'browser_html' ); ?>>🌐 Browser HTML/CSS Engine (0 MB VPS RAM — 100% Custom HTML/CSS Templates)</option>
-								<option value="local_api" <?php selected( $settings['render_engine'], 'local_api' ); ?>>🖥️ Local Puppeteer API (PM2 html-to-binary + Auto-Fallback to PHP GD)</option>
+								<option value="php_gd" <?php selected( $settings['render_engine'], 'php_gd' ); ?>>🎨 Built-in Visual Studio (PHP GD — Recommended, 0 MB Extra RAM, 24/7 Auto-Pilot)</option>
+								<option value="browser_html" <?php selected( $settings['render_engine'], 'browser_html' ); ?>>🌐 Browser HTML/CSS Engine (0 MB VPS RAM — Custom HTML/CSS Templates)</option>
 							</select>
 							<small style="color: #64748b; display: block; margin-top: 6px; line-height: 1.5;">
-								<strong>No PM2 / Node.js needed!</strong> Pick <em>Built-in Visual Studio</em> for 100% automatic 24/7 background rendering on any WordPress host, or <em>Browser HTML/CSS Engine</em> to render arbitrary HTML/CSS templates directly in your browser using 0 MB server RAM.
+								<strong>100% Native in Theme (No PM2 / No Node.js needed!):</strong> <em>Built-in Visual Studio</em> works automatically 24/7 in background Auto-Pilot on any hosting. Or choose <em>Browser HTML/CSS Engine</em> to render custom HTML/CSS templates directly in your browser.
 							</small>
-						</div>
-
-						<div class="ysf-form-group" id="ysf-local-api-group" style="margin-bottom: 0; <?php echo in_array( $settings['render_engine'], array( 'php_gd', 'browser_html' ), true ) ? 'display:none;' : ''; ?>">
-							<label>HTML-to-Image Local API Endpoint (Optional)</label>
-							<input type="text" name="html_image_api" value="<?php echo esc_attr( $settings['html_image_api'] ); ?>" placeholder="http://127.0.0.1:4000/html-to-binary">
-							<small style="color: #64748b; display: block; margin-top: 4px;">Only used if Puppeteer PM2 service is running. Automatically falls back to Built-in Theme Engine if offline.</small>
 						</div>
 					</div>
 
@@ -2532,7 +2495,7 @@ HTML;
 					<div>
 						<h2 style="font-size: 19px; margin: 0 0 6px 0;">🎨 Pin Design Studio (Zero-RAM Theme Engine)</h2>
 						<p style="color: #64748b; margin: 0;">
-							Create unlimited custom 1000&times;2100 Pin designs — either visually (runs 24/7 via built-in PHP GD with 0 MB idle RAM) or with free-form HTML/CSS (rendered in browser or optional local API).
+							Create unlimited custom 1000&times;2100 Pin designs — visually with AI JSON or sliders (runs 24/7 via built-in PHP GD with 0 MB idle RAM) or with free-form HTML/CSS in your browser.
 						</p>
 					</div>
 					<div style="display: flex; gap: 8px;">
@@ -2543,6 +2506,77 @@ HTML;
 
 				<!-- SUB-STUDIO A: VISUAL PIN BUILDER (PHP GD — 0 MB RAM) -->
 				<div id="ysf-studio-visual" style="display: block;">
+					<!-- AI Visual JSON Prompt & Paste Box -->
+					<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1; border-radius: 10px; padding: 16px; margin-bottom: 18px;">
+						<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+							<div>
+								<strong style="color: #1e293b; font-size: 14px;">🤖 Create Unlimited Designs with AI (ChatGPT / Claude / Gemini) → Instant Live Preview</strong>
+								<p style="margin: 3px 0 0 0; color: #64748b; font-size: 12px;">1. Copy the AI Prompt → 2. Paste to any AI model → 3. Paste the JSON below → Preview Live &amp; Save!</p>
+							</div>
+							<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+								<button type="button" class="ysf-btn" id="ysf-copy-vd-ai-prompt" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); font-size: 12px; padding: 7px 14px;">
+									<span class="dashicons dashicons-superhero"></span> Copy AI Visual JSON Prompt
+								</button>
+								<button type="button" class="ysf-btn ysf-btn-secondary" onclick="var b=document.getElementById('ysf-vd-ai-prompt-box'); b.style.display=b.style.display==='none'?'block':'none';" style="font-size: 12px; padding: 7px 12px;">
+									Show / Hide Prompt
+								</button>
+							</div>
+						</div>
+
+						<div id="ysf-vd-ai-prompt-box" style="display: none; margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
+							<pre id="ysf-vd-master-prompt" style="background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 6px; font-size: 11px; line-height: 1.5; max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-family: monospace;">You are an elite Pinterest Crochet &amp; Craft Pin Designer. Generate ONE brand-new, high-converting 1000x2100 Pinterest Pin design configuration as a valid JSON object ONLY (no markdown, no explanation).
+
+### Allowed Values:
+- "name": Short creative design title (e.g. "Boho Cozy Sage Editorial")
+- "layout": Choose ONE from ["editorial_polaroid", "full_bleed_glass", "bold_split_banner", "scrapbook_tilt", "minimal_magazine"]
+- "bg_color_1": 6-digit hex color for top/primary background (e.g. "#FDFBF7")
+- "bg_color_2": 6-digit hex color for bottom gradient background (e.g. "#F3EAE3")
+- "card_bg": 6-digit hex color for card/frame (e.g. "#FFFFFF")
+- "photo_radius": integer 0 to 70 (corner roundness in px)
+- "photo_tilt": integer -5 to 5 (degrees tilt, e.g. -2 or 0)
+- "overlay_top": integer 0 to 90 (top photo dark overlay %)
+- "overlay_bottom": integer 0 to 90 (bottom photo dark overlay %)
+- "title_font": Choose ONE from ["playfair", "jakarta", "montserrat", "dm_serif", "caveat"]
+- "title_size": integer 54 to 92
+- "title_color": 6-digit hex color (high contrast vs background!)
+- "title_uppercase": 1 or 0
+- "subtitle_text": Short punchy hook (2-5 words, ASCII/English only, NO emojis!)
+- "subtitle_font": Choose ONE from ["caveat", "playfair", "jakarta", "montserrat", "dm_serif"]
+- "subtitle_color": 6-digit hex OR "ROTATION" (uses site's rotating brand accent color)
+- "top_pill_show": 1 or 0
+- "top_pill_text": e.g. "FREE PATTERN" or "DIY CROCHET" (NO emojis!)
+- "top_pill_bg": 6-digit hex OR "ROTATION"
+- "top_pill_color": 6-digit hex
+- "top_tag_show": 1 or 0
+- "top_tag_text": e.g. "BEGINNER FRIENDLY" (NO emojis!)
+- "stamp_show": 1 or 0
+- "stamp_label": Short uppercase eyebrow (e.g. "STITCH LEVEL", NO emojis!)
+- "stamp_value": Short bold label (e.g. "Super Quick", NO emojis!)
+- "cta_show": 1 or 0
+- "cta_text": Button text (e.g. "Get Free Pattern", NO emojis!)
+- "cta_bg": 6-digit hex OR "ROTATION"
+- "cta_color": 6-digit hex
+- "decor_style": Choose ONE from ["tape", "stars", "none"]
+- "footer_text_color": 6-digit hex for domain name at bottom
+
+### Design Idea Request:
+Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain defaults; pick harmonious, readable color palettes!). Return ONLY raw JSON.</pre>
+						</div>
+
+						<!-- Paste JSON & Instant Preview Row -->
+						<div style="margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;">
+							<textarea id="ysf-vd-json-paste" rows="3" placeholder='Paste the AI JSON here (e.g. {"name": "Cozy Sage Boho", "layout": "editorial_polaroid", ...})' style="flex: 1; min-width: 280px; font-family: monospace; font-size: 12px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff;"></textarea>
+							<div style="display: flex; flex-direction: column; gap: 6px;">
+								<button type="button" class="ysf-btn" id="ysf-vd-apply-json-preview" style="background: #0284c7; padding: 7px 14px; font-size: 12px;">
+									👁️ Paste &amp; Preview Live
+								</button>
+								<button type="button" class="ysf-btn" id="ysf-vd-save-json-new" style="background: #10b981; padding: 7px 14px; font-size: 12px;">
+									➕ Save as New Design
+								</button>
+							</div>
+						</div>
+					</div>
+
 					<!-- Visual Design Selector Bar -->
 					<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
 						<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -2552,9 +2586,9 @@ HTML;
 									<option value="<?php echo esc_attr( $v_idx ); ?>"><?php echo esc_html( $vd['name'] ); ?></option>
 								<?php endforeach; ?>
 							</select>
-							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-add" style="padding: 6px 12px; font-size: 12px;">➕ Duplicate / New</button>
+							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-add" style="padding: 6px 12px; font-size: 12px;">➕ Duplicate</button>
 							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-delete" style="padding: 6px 12px; font-size: 12px; color: #dc2626;">🗑 Delete</button>
-							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-json-btn" style="padding: 6px 12px; font-size: 12px;">{ } Import / Export JSON</button>
+							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-json-btn" style="padding: 6px 12px; font-size: 12px;">📤 Copy Design JSON</button>
 						</div>
 						<div style="display: flex; align-items: center; gap: 8px;">
 							<span style="font-size: 12px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 14px; font-weight: 700;">
@@ -2704,7 +2738,7 @@ HTML;
 					<div>
 						<h3 style="font-size: 17px; margin: 0 0 4px 0;">Pinterest Pin HTML/CSS Code Templates</h3>
 						<p style="color: #64748b; margin: 0;">
-							Rendered directly in your Browser (Zero VPS RAM) or optional local API (1000&times;2100 px vertical format).
+							Rendered directly in your Browser (0 MB VPS RAM) — 1000&times;2100 px vertical format.
 						</p>
 					</div>
 					<div>
@@ -3393,16 +3427,6 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				$.post(ajaxurl, { action: 'ysf_crochet_delete_item', nonce: nonce, id: id }, function() { location.reload(); });
 			});
 
-			// --- SETTINGS: RENDER ENGINE VISIBILITY ---
-			$('#ysf_render_engine').on('change', function() {
-				const val = $(this).val();
-				if (val === 'php_gd' || val === 'browser_html') {
-					$('#ysf-local-api-group').slideUp(150);
-				} else {
-					$('#ysf-local-api-group').slideDown(150);
-				}
-			});
-
 			// --- TAB 4: STUDIO SUB-MODE SWITCHER (VISUAL vs HTML/CSS) ---
 			$('.ysf-studio-mode-btn').on('click', function() {
 				const mode = $(this).data('studio');
@@ -3556,21 +3580,80 @@ Return ONLY the complete HTML/CSS code snippet ready to paste directly into the 
 				loadVisualDesignIntoForm();
 			});
 
+			function parseVisualJsonInput(raw) {
+				if (!raw || !raw.trim()) return null;
+				let clean = raw.trim()
+					.replace(/^```(?:json)?\s*/i, '')
+					.replace(/\s*```$/, '')
+					.trim();
+				const firstBrace = clean.indexOf('{');
+				const lastBrace = clean.lastIndexOf('}');
+				if (firstBrace !== -1 && lastBrace > firstBrace) {
+					clean = clean.slice(firstBrace, lastBrace + 1);
+				}
+				return JSON.parse(clean);
+			}
+
+			$('#ysf-copy-vd-ai-prompt').on('click', function() {
+				const text = $('#ysf-vd-master-prompt').text();
+				const $btn = $(this);
+				navigator.clipboard.writeText(text).then(function() {
+					const orig = $btn.html();
+					$btn.html('<span class="dashicons dashicons-yes-alt"></span> Prompt Copied!');
+					setTimeout(function() { $btn.html(orig); }, 2200);
+				});
+			});
+
+			$('#ysf-vd-apply-json-preview').on('click', function() {
+				const raw = $('#ysf-vd-json-paste').val();
+				try {
+					const parsed = parseVisualJsonInput(raw);
+					if (!parsed || typeof parsed !== 'object') {
+						alert('Please paste a valid Visual Design JSON object.');
+						return;
+					}
+					const base = syncVisualDesignFromForm() || visualDesignsData[0] || {};
+					visualDesignsData[currentVisualIdx] = Object.assign({}, base, parsed);
+					loadVisualDesignIntoForm();
+					$('#ysf-vd-selector option:selected').text(visualDesignsData[currentVisualIdx].name || ('Design ' + (currentVisualIdx + 1)));
+					renderVisualServerPreview();
+					$('#ysf-vd-status').text('Previewing pasted AI design! Click Save if you like it.').css('color', '#0284c7').show();
+				} catch (e) {
+					alert('Invalid JSON format: ' + e.message);
+				}
+			});
+
+			$('#ysf-vd-save-json-new').on('click', function() {
+				const raw = $('#ysf-vd-json-paste').val();
+				let designObj;
+				try {
+					const parsed = raw && raw.trim() ? parseVisualJsonInput(raw) : null;
+					const base = syncVisualDesignFromForm() || visualDesignsData[0] || {};
+					designObj = parsed ? Object.assign({}, base, parsed) : JSON.parse(JSON.stringify(base));
+				} catch (e) {
+					alert('Invalid JSON format: ' + e.message);
+					return;
+				}
+				designObj.id = visualDesignsData.length + 1;
+				if (!designObj.name) {
+					designObj.name = 'Visual ' + designObj.id + ' — AI Creation';
+				}
+				visualDesignsData.push(designObj);
+				currentVisualIdx = visualDesignsData.length - 1;
+				$('#ysf-vd-selector').append('<option value="' + currentVisualIdx + '">' + designObj.name + '</option>');
+				loadVisualDesignIntoForm();
+				renderVisualServerPreview();
+				$('#ysf-vd-save-btn').trigger('click');
+			});
+
 			$('#ysf-vd-json-btn').on('click', function() {
 				const current = syncVisualDesignFromForm();
-				const input = prompt('Copy this JSON to share with friends, OR paste a new Visual Design JSON here:', JSON.stringify(current));
-				if (input && input !== JSON.stringify(current)) {
-					try {
-						const parsed = JSON.parse(input);
-						if (parsed && typeof parsed === 'object') {
-							visualDesignsData[currentVisualIdx] = Object.assign({}, current, parsed);
-							loadVisualDesignIntoForm();
-							renderVisualServerPreview();
-						}
-					} catch (e) {
-						alert('Invalid JSON format.');
-					}
-				}
+				const jsonStr = JSON.stringify(current, null, 2);
+				$('#ysf-vd-json-paste').val(jsonStr);
+				navigator.clipboard.writeText(jsonStr).then(function() {
+					$('#ysf-vd-status').text('Current design JSON copied to clipboard & shown above!').css('color', '#0284c7').show();
+					setTimeout(function() { $('#ysf-vd-status').fadeOut(); }, 2500);
+				});
 			});
 
 			$('#ysf-vd-preview-btn').on('click', renderVisualServerPreview);
