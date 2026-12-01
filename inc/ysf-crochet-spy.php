@@ -1258,38 +1258,91 @@ HTML;
 
 		// 2. CHECK SCHEMA.ORG (JSON-LD) FOR RICH DATA (HOWTO, ARTICLE, RECIPE)
 		$script_nodes = $xpath->query( '//script[@type="application/ld+json"]' );
+		$json_ld_image_map = array();
 		if ( $script_nodes && $script_nodes->length > 0 ) {
+			$parsed_json_blocks = array();
 			foreach ( $script_nodes as $s_node ) {
 				$json = json_decode( trim( $s_node->textContent ), true );
-				if ( ! $json ) continue;
+				if ( ! $json || ! is_array( $json ) ) {
+					continue;
+				}
+				$parsed_json_blocks[] = $json;
+				if ( isset( $json['@graph'] ) && is_array( $json['@graph'] ) ) {
+					foreach ( $json['@graph'] as $g_item ) {
+						if ( is_array( $g_item ) && ! empty( $g_item['@id'] ) ) {
+							$img_url_cand = $g_item['url'] ?? ( $g_item['contentUrl'] ?? '' );
+							if ( ! empty( $img_url_cand ) && is_string( $img_url_cand ) ) {
+								$json_ld_image_map[ $g_item['@id'] ] = trim( $img_url_cand );
+							}
+						}
+					}
+				}
+			}
+
+			$target_types = array( 'Recipe', 'HowTo', 'Article', 'BlogPosting', 'NewsArticle' );
+			foreach ( $parsed_json_blocks as $json ) {
+				$candidates = array();
+				if ( isset( $json['@type'] ) ) {
+					$candidates[] = $json;
+				}
+				if ( isset( $json['@graph'] ) && is_array( $json['@graph'] ) ) {
+					foreach ( $json['@graph'] as $g_item ) {
+						if ( is_array( $g_item ) ) {
+							$candidates[] = $g_item;
+						}
+					}
+				}
 
 				$found_item = null;
-				if ( isset( $json['@type'] ) && in_array( $json['@type'], array( 'Recipe', 'HowTo', 'Article', 'BlogPosting' ) ) ) {
-					$found_item = $json;
-				} elseif ( isset( $json['@graph'] ) && is_array( $json['@graph'] ) ) {
-					foreach ( $json['@graph'] as $g_item ) {
-						if ( isset( $g_item['@type'] ) && in_array( $g_item['@type'], array( 'Recipe', 'HowTo', 'Article', 'BlogPosting' ) ) ) {
-							$found_item = $g_item;
-							break;
-						}
+				foreach ( $candidates as $cand_item ) {
+					$types = isset( $cand_item['@type'] ) ? (array) $cand_item['@type'] : array();
+					if ( array_intersect( $types, $target_types ) ) {
+						$found_item = $cand_item;
+						break;
 					}
 				}
 
 				if ( $found_item ) {
 					$recipe_schema = $found_item;
-					if ( empty( $title ) && ! empty( $found_item['headline'] ) ) {
+					if ( empty( $title ) && ! empty( $found_item['headline'] ) && is_string( $found_item['headline'] ) ) {
 						$title = $found_item['headline'];
-					} elseif ( empty( $title ) && ! empty( $found_item['name'] ) ) {
+					} elseif ( empty( $title ) && ! empty( $found_item['name'] ) && is_string( $found_item['name'] ) ) {
 						$title = $found_item['name'];
 					}
 
-					if ( empty( $image ) && ! empty( $found_item['image'] ) ) {
-						$raw_img = $found_item['image'];
-						if ( is_string( $raw_img ) && filter_var( $raw_img, FILTER_VALIDATE_URL ) ) {
-							$image = trim( $raw_img );
-						} elseif ( is_array( $raw_img ) ) {
-							if ( isset( $raw_img['url'] ) && filter_var( $raw_img['url'], FILTER_VALIDATE_URL ) ) {
-								$image = trim( $raw_img['url'] );
+					if ( empty( $image ) ) {
+						$img_candidates = array();
+						if ( ! empty( $found_item['image'] ) ) {
+							$raw_img = $found_item['image'];
+							if ( is_string( $raw_img ) ) {
+								$img_candidates[] = $raw_img;
+							} elseif ( is_array( $raw_img ) ) {
+								if ( ! empty( $raw_img['url'] ) ) {
+									$img_candidates[] = $raw_img['url'];
+								}
+								if ( ! empty( $raw_img['contentUrl'] ) ) {
+									$img_candidates[] = $raw_img['contentUrl'];
+								}
+								if ( ! empty( $raw_img['@id'] ) && isset( $json_ld_image_map[ $raw_img['@id'] ] ) ) {
+									$img_candidates[] = $json_ld_image_map[ $raw_img['@id'] ];
+								}
+								if ( isset( $raw_img[0] ) ) {
+									if ( is_string( $raw_img[0] ) ) {
+										$img_candidates[] = $raw_img[0];
+									} elseif ( is_array( $raw_img[0] ) && ! empty( $raw_img[0]['url'] ) ) {
+										$img_candidates[] = $raw_img[0]['url'];
+									}
+								}
+							}
+						}
+						if ( ! empty( $found_item['thumbnailUrl'] ) && is_string( $found_item['thumbnailUrl'] ) ) {
+							$img_candidates[] = $found_item['thumbnailUrl'];
+						}
+						foreach ( $img_candidates as $cand_url ) {
+							$cand_url = trim( (string) $cand_url );
+							if ( filter_var( $cand_url, FILTER_VALIDATE_URL ) ) {
+								$image = $cand_url;
+								break;
 							}
 						}
 					}
@@ -1298,13 +1351,30 @@ HTML;
 			}
 		}
 
-		// Fallback image from in-article <img> tag
+		// Clean competitor brand suffixes from title (e.g. "Thunfisch Nudelsalat – elenarezepte" or " | Chefkoch")
+		$title = preg_replace( '/\s*[\-\–\|•]\s*([a-z0-9\.\-]+\.[a-z]{2,}|[A-Za-z0-9\s]{3,25})$/iu', '', $title );
+		$title = trim( $title );
+
+		// 3. SELECT MAIN ARTICLE CONTAINER (SCORE CANDIDATES TO AVOID GRABBING SIDEBAR/HEADER CARDS)
+		$content_node = $this->find_best_content_node( $xpath );
+
+		// Fallback image from selected article container or featured image (never from unrelated header/sidebar cards)
 		if ( empty( $image ) || ! filter_var( $image, FILTER_VALIDATE_URL ) ) {
-			$img_nodes = $xpath->query( '//div[contains(@class, "entry-content")]//img/@src | //article//img/@src' );
+			$img_search_scope = $content_node ?: $dom->documentElement;
+			$img_nodes = $xpath->query(
+				'.//img[contains(@class, "l-single-featured") or contains(@class, "wp-post-image") or contains(@class, "featured")] | .//figure//img | .//img',
+				$img_search_scope
+			);
 			if ( $img_nodes && $img_nodes->length > 0 ) {
 				foreach ( $img_nodes as $in ) {
-					$cand = trim( $in->textContent );
-					if ( filter_var( $cand, FILTER_VALIDATE_URL ) && ! preg_match( '/(avatar|logo|gravatar|icon)/i', $cand ) ) {
+					// Skip card thumbnails from related-post widgets
+					$in_class = $in instanceof DOMElement ? strtolower( $in->getAttribute( 'class' ) ) : '';
+					if ( strpos( $in_class, 'card' ) !== false && strpos( $in_class, 'featured' ) === false ) {
+						continue;
+					}
+					$cand = $in->getAttribute( 'data-src' ) ?: ( $in->getAttribute( 'data-lazy-src' ) ?: ( $in->getAttribute( 'data-orig-file' ) ?: $in->getAttribute( 'src' ) ) );
+					$cand = trim( (string) $cand );
+					if ( filter_var( $cand, FILTER_VALIDATE_URL ) && ! preg_match( '/(avatar|logo|gravatar|icon|emoji|s\.w\.org)/i', $cand ) ) {
 						$image = $cand;
 						break;
 					}
@@ -1312,24 +1382,21 @@ HTML;
 			}
 		}
 
-		// Clean competitor brand suffixes from title (e.g. "Thunfisch Nudelsalat – elenarezepte" or " | Chefkoch")
-		$title = preg_replace( '/\s*[\-\–\|•]\s*([a-z0-9\.\-]+\.[a-z]{2,}|[A-Za-z0-9\s]{3,25})$/iu', '', $title );
-		$title = trim( $title );
-
-		// 2. CLEAN ARTICLE BODY (DEEP NOISE REMOVAL)
-		// Target entry content container
-		$content_node = $xpath->query( '//div[contains(@class, "entry-content")] | //div[contains(@class, "post-content")] | //div[contains(@class, "article-content")] | //div[contains(@class, "rich-text")] | //div[contains(@class, "post__content")] | //article | //main' )->item( 0 );
+		// 4. CLEAN ARTICLE BODY (DEEP NOISE REMOVAL)
 		$clean_blocks = array();
 
 		if ( $content_node ) {
 			// Strip noise nodes beforehand
-			$noise_query = './/nav | .//aside | .//footer | .//header | .//script | .//style | .//noscript | .//form'
+			$noise_query = './/nav | .//aside | .//footer | .//header | .//script | .//style | .//noscript | .//form | .//button'
 				. ' | .//*[contains(@class, "breadcrumb") or contains(@id, "breadcrumb") or contains(@class, "breadcrumbs")'
 				. ' or contains(@class, "rank-math-breadcrumb") or contains(@class, "yoast-breadcrumb")'
+				. ' or contains(@id, "toc_container") or contains(@class, "toc_numbered") or contains(@class, "ez-toc") or contains(@class, "lwptoc")'
 				. ' or contains(@class, "share") or contains(@class, "social") or contains(@class, "author")'
 				. ' or contains(@class, "comment") or contains(@class, "related") or contains(@class, "ad-")'
 				. ' or contains(@class, "advertisement") or contains(@class, "sidebar") or contains(@class, "jump")'
 				. ' or contains(@class, "print") or contains(@class, "recirc") or contains(@class, "slot-card")'
+				. ' or contains(@class, "postmeta") or contains(@class, "sharetop") or contains(@class, "endshare")'
+				. ' or contains(@class, "pg-bar") or contains(@class, "pdfend") or contains(@class, "luna-card")'
 				. ' or contains(@class, "feast-modern-prev-next") or contains(@class, "fsri-") or contains(@class, "jp-relatedposts")'
 				. ' or contains(@class, "sharedaddy")]'
 				. ' | .//a[contains(@class, "tasty-pins-banner") and not(contains(@class, "image"))]';
@@ -1338,6 +1405,9 @@ HTML;
 			if ( $noise_nodes && $noise_nodes->length > 0 ) {
 				$to_remove = array();
 				foreach ( $noise_nodes as $nn ) {
+					if ( $nn === $content_node ) {
+						continue;
+					}
 					$to_remove[] = $nn;
 				}
 				foreach ( $to_remove as $nn ) {
@@ -1350,13 +1420,13 @@ HTML;
 			$parsed_url  = parse_url( $url );
 			$base_domain = ( $parsed_url['scheme'] ?? 'https' ) . '://' . ( $parsed_url['host'] ?? '' );
 
-			$child_nodes = $xpath->query( './/h2 | .//h3 | .//h4 | .//p | .//ul | .//ol | .//blockquote | .//figure | .//div[contains(@class, "wp-block-image")]', $content_node );
+			$child_nodes = $xpath->query( './/h2 | .//h3 | .//h4 | .//p | .//ul | .//ol | .//table | .//blockquote | .//figure | .//div[contains(@class, "wp-block-image")]', $content_node );
 			$seen_img_urls = array();
 			$processed_elements = array();
 
 			if ( $child_nodes && $child_nodes->length > 0 ) {
 				foreach ( $child_nodes as $el ) {
-					// Check if inside a recipe card container to avoid duplicate recipe markup
+					// Check if inside an already-processed block or embedded printable recipe card plugin container
 					$parent = $el->parentNode;
 					$is_nested = false;
 					while ( $parent && $parent !== $content_node ) {
@@ -1366,7 +1436,7 @@ HTML;
 						}
 						if ( $parent instanceof DOMElement ) {
 							$class = $parent->getAttribute( 'class' );
-							if ( preg_match( '/(wprm|tasty|recipe-card|mv-create|print|ingredients|instructions)/i', $class ) ) {
+							if ( preg_match( '/\b(wprm-recipe|tasty-recipes|recipe-card|mv-create-card)\b/i', $class ) ) {
 								$is_nested = true;
 								break;
 							}
@@ -1378,7 +1448,7 @@ HTML;
 					// Skip author bylines, date stamps, and entry meta
 					if ( $el instanceof DOMElement ) {
 						$el_class = strtolower( $el->getAttribute( 'class' ) );
-						if ( preg_match( '/(entry-meta|byline|post-meta|author|date|published|breadcrumb)/i', $el_class ) ) {
+						if ( preg_match( '/(entry-meta|byline|post-meta|postmeta|author|date|published|breadcrumb)/i', $el_class ) ) {
 							continue;
 						}
 					}
@@ -1457,9 +1527,11 @@ HTML;
 							continue;
 						}
 					} else {
-						// Text block validation
-						$text = trim( $el->textContent );
-						if ( mb_strlen( $text, 'UTF-8' ) < 15 ) {
+						// Text block validation: keep headings (>= 2 chars, e.g. "FAQ", "Gauge"), tables, lists, and meaningful paragraphs
+						$tag  = strtolower( $el->nodeName );
+						$text = trim( preg_replace( '/\s+/', ' ', $el->textContent ) );
+						$min_len = in_array( $tag, array( 'h2', 'h3', 'h4' ), true ) ? 2 : 5;
+						if ( mb_strlen( $text, 'UTF-8' ) < $min_len ) {
 							continue;
 						}
 
@@ -1469,7 +1541,7 @@ HTML;
 						}
 
 						// Filter noise: social callouts, affiliate disclosures, ads, newsletter popups, buy printable buttons
-						if ( preg_match( '/(follow me on|subscribe to|newsletter|leave a comment|pin this pattern|share on facebook|sponsored post|disclosure:|affiliate links? may be used|this post contains affiliate|buy the ad-free|purchase the printable|get the pdf on etsy|ravelry store|all rights reserved|privacy policy|jump to pattern|print pattern|you might also like|more patterns you will love)/i', $text ) ) {
+						if ( preg_match( '/(follow me on|subscribe to|newsletter|leave a comment|pin this pattern|share on facebook|sponsored post|disclosure:|affiliate links? may be used|this post contains affiliate|buy the ad-free|purchase the printable|get the pdf on etsy|ravelry store|all rights reserved|privacy policy|jump to pattern|print pattern|you might also like|more patterns you will love|download your free pdf|preparing your free pdf)/i', $text ) ) {
 							continue;
 						}
 					}
@@ -1506,6 +1578,76 @@ HTML;
 			'recipe_schema'   => $recipe_schema,
 			'clean_html'      => $clean_html,
 		);
+	}
+
+	/**
+	 * Score and select the primary article body container across diverse WP themes
+	 * without falling victim to document-order sidebar/header <article> cards.
+	 */
+	private function find_best_content_node( DOMXPath $xpath ) {
+		$priority_selectors = array(
+			'//div[contains(@class, "entry-content")]',
+			'//div[contains(@class, "post-content")]',
+			'//div[contains(@class, "page-content")]',
+			'//div[contains(@class, "article-content")]',
+			'//div[contains(@class, "post__content")]',
+			'//div[contains(@class, "single-content")]',
+			'//div[contains(@class, "post-body")]',
+			'//div[contains(@class, "article-body")]',
+			'//div[contains(@class, "rich-text")]',
+			'//div[contains(@class, "elementor-widget-theme-post-content")]',
+			'//*[@itemprop="articleBody"]',
+		);
+
+		$best_node  = null;
+		$best_score = 0;
+
+		foreach ( $priority_selectors as $sel ) {
+			$nodes = $xpath->query( $sel );
+			if ( ! $nodes || $nodes->length === 0 ) {
+				continue;
+			}
+			foreach ( $nodes as $node ) {
+				$score = $this->score_content_candidate( $xpath, $node );
+				if ( $score > $best_score ) {
+					$best_score = $score;
+					$best_node  = $node;
+				}
+			}
+		}
+
+		if ( $best_node && $best_score >= 300 ) {
+			return $best_node;
+		}
+
+		// Fallback: score semantic <main> and <article> elements so rich containers beat tiny cards
+		$fallback_nodes = $xpath->query( '//main | //article' );
+		if ( $fallback_nodes && $fallback_nodes->length > 0 ) {
+			foreach ( $fallback_nodes as $node ) {
+				$cls = $node instanceof DOMElement ? strtolower( $node->getAttribute( 'class' ) ) : '';
+				if ( preg_match( '/\b(card|teaser|related|grid-item|mini)\b/', $cls ) ) {
+					continue;
+				}
+				$score = $this->score_content_candidate( $xpath, $node );
+				if ( $score > $best_score ) {
+					$best_score = $score;
+					$best_node  = $node;
+				}
+			}
+		}
+
+		return $best_node;
+	}
+
+	/**
+	 * Compute richness score for a DOM content container candidate.
+	 */
+	private function score_content_candidate( DOMXPath $xpath, DOMNode $node ) {
+		$p_count  = $xpath->query( './/p', $node )->length;
+		$h_count  = $xpath->query( './/h2 | .//h3 | .//h4', $node )->length;
+		$st_count = $xpath->query( './/ul | .//ol | .//table', $node )->length;
+		$text_len = mb_strlen( trim( preg_replace( '/\s+/', ' ', $node->textContent ) ), 'UTF-8' );
+		return ( $p_count * 120 ) + ( $h_count * 80 ) + ( $st_count * 100 ) + $text_len;
 	}
 
 	/* ================================================================
