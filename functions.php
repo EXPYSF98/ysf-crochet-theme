@@ -86,14 +86,15 @@ class YSF_About_Author_Widget extends WP_Widget {
 
 	public function widget( $args, $instance ) {
 		echo $args['before_widget'];
-		$title    = ! empty( $instance['title'] ) ? $instance['title'] : get_theme_mod( 'ysf_author_name', 'Willkommen bei YSF BLOG!' );
-		$bio      = ! empty( $instance['bio'] ) ? $instance['bio'] : ( get_theme_mod( 'ysf_author_bio' ) ?: ( get_theme_mod( 'ysf_welcome_p1' ) ?: 'Hier findest du tägliche Inspiration für leckere Gerichte...' ) );
-		$img      = ! empty( $instance['img'] ) ? $instance['img'] : ( get_theme_mod( 'ysf_about_img' ) ?: '' );
+		$author_prof = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array();
+		$title       = ! empty( $instance['title'] ) ? $instance['title'] : ( ! empty( $author_prof['sidebar_title'] ) ? $author_prof['sidebar_title'] : 'Welcome!' );
+		$bio         = ! empty( $instance['bio'] ) ? $instance['bio'] : ( ! empty( $author_prof['sidebar_bio'] ) ? $author_prof['sidebar_bio'] : '' );
+		$img         = ! empty( $instance['img'] ) ? $instance['img'] : ( ! empty( $author_prof['img'] ) ? $author_prof['img'] : '' );
 		if ( empty( $img ) || false !== strpos( $img, 'portrait.jpg' ) || false !== strpos( $img, 'portrait.webp' ) ) {
-			$img = get_template_directory_uri() . '/assets/images/portrait-avatar.jpg?ver=2.1.1';
+			$img = get_template_directory_uri() . '/assets/images/portrait-avatar.jpg?ver=3.1';
 		}
-		$btn_text = ! empty( $instance['btn_text'] ) ? $instance['btn_text'] : get_theme_mod( 'ysf_author_btn_text', 'more About Me →' );
-		$btn_url  = ! empty( $instance['btn_url'] ) ? $instance['btn_url'] : get_theme_mod( 'ysf_author_btn_url', '/about-us/' );
+		$btn_text = ! empty( $instance['btn_text'] ) ? $instance['btn_text'] : get_theme_mod( 'ysf_welcome_btn_text', 'READ MY STORY →' );
+		$btn_url  = ! empty( $instance['btn_url'] ) ? $instance['btn_url'] : get_theme_mod( 'ysf_welcome_btn_url', '/about-us/' );
 		if ( empty( $btn_url ) || '/ueber-mich/' === $btn_url || '/ueber-uns/' === $btn_url ) {
 			$btn_url = '/about-us/';
 		}
@@ -898,7 +899,8 @@ function ysf_seo_structured_data() {
 	if ( is_singular( 'post' ) ) {
 		$post_id     = get_the_ID();
 		$thumb_url   = has_post_thumbnail( $post_id ) ? get_the_post_thumbnail_url( $post_id, 'full' ) : '';
-		$author_name = get_the_author_meta( 'display_name', get_post_field( 'post_author', $post_id ) );
+		$author_prof = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array();
+		$author_name = ! empty( $author_prof['name'] ) ? $author_prof['name'] : get_the_author_meta( 'display_name', get_post_field( 'post_author', $post_id ) );
 
 		$article_schema = array(
 			'@context'         => 'https://schema.org',
@@ -1586,6 +1588,76 @@ add_action( 'wp_ajax_ysf_load_more_posts', 'ysf_ajax_load_more_posts' );
 add_action( 'wp_ajax_nopriv_ysf_load_more_posts', 'ysf_ajax_load_more_posts' );
 
 /**
+ * YSF Pages Manager & Dynamic Site Identity Tokens
+ */
+require get_template_directory() . '/inc/ysf-pages-manager.php';
+
+/**
+ * Unified Author Profile Helper
+ * Single source of truth across Homepage, Article Byline, Article Sidebar, Widget & About Page.
+ */
+function ysf_get_author_profile() {
+	$identity   = function_exists( 'ysf_get_site_identity' ) ? ysf_get_site_identity() : array();
+	$name       = ! empty( $identity['owner_name'] ) ? $identity['owner_name'] : 'Clara';
+	$site_brand = ! empty( $identity['site_name'] ) ? $identity['site_name'] : ( get_bloginfo( 'name' ) ?: 'CrochetWithClara' );
+
+	$img = get_theme_mod( 'ysf_welcome_img', '' );
+	if ( empty( $img ) ) {
+		$author_id       = get_the_ID() ? get_post_field( 'post_author', get_the_ID() ) : 1;
+		$local_avatar_id = $author_id ? get_user_meta( $author_id, 'ysf_user_avatar', true ) : 0;
+		if ( ! $local_avatar_id && 1 !== (int) $author_id ) {
+			$local_avatar_id = get_user_meta( 1, 'ysf_user_avatar', true );
+		}
+		if ( $local_avatar_id ) {
+			$img = wp_get_attachment_image_url( $local_avatar_id, 'full' );
+		}
+	}
+	if ( empty( $img ) ) {
+		$img = get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.1';
+	}
+
+	$badge   = trim( (string) get_theme_mod( 'ysf_welcome_badge', '' ) ) ?: 'BEHIND THE PATTERNS';
+	$title   = trim( (string) get_theme_mod( 'ysf_welcome_title', '' ) ) ?: "Hi, I'm {$name}! Welcome to my cozy crochet corner.";
+	$caption = trim( (string) get_theme_mod( 'ysf_welcome_img_caption', '' ) ) ?: "{$name} at work ♡";
+	$role    = trim( (string) get_theme_mod( 'ysf_author_role', '' ) ) ?: 'Crochet Designer & Pattern Maker';
+
+	$default_p1 = "I started crocheting over ten years ago when my grandmother handed me a hook and a ball of dusty lavender yarn. Since then, I've designed hundreds of beginner-friendly patterns made for everyday cozy living.";
+	$default_p2 = "My mission is simple: clear, stress-free patterns that you can actually finish, with no confusing jargon or complicated abbreviations. Grab your hook, make a cup of tea, and let's create something beautiful together!";
+
+	$p1 = trim( (string) get_theme_mod( 'ysf_welcome_p1', '' ) ) ?: $default_p1;
+	$p2 = trim( (string) get_theme_mod( 'ysf_welcome_p2', '' ) ) ?: $default_p2;
+
+	$custom_bio = trim( (string) get_theme_mod( 'ysf_author_bio', '' ) );
+	// Clear stale legacy bio mentioning Sally when author has been changed away from Sally
+	if ( '' !== $custom_bio && false !== stripos( $custom_bio, 'sally' ) && false === stripos( $name, 'sally' ) ) {
+		$custom_bio = '';
+	}
+	$sidebar_bio = '' !== $custom_bio ? $custom_bio : $p1;
+
+	$signature = trim( (string) get_theme_mod( 'ysf_welcome_signature', '' ) ) ?: "xoxo, {$name}";
+	$btn_text  = trim( (string) get_theme_mod( 'ysf_welcome_btn_text', '' ) ) ?: 'READ MY STORY →';
+	$btn_url   = trim( (string) get_theme_mod( 'ysf_welcome_btn_url', '' ) ) ?: '/about-us/';
+
+	return array(
+		'name'          => $name,
+		'site_brand'    => $site_brand,
+		'email'         => ! empty( $identity['contact_email'] ) ? $identity['contact_email'] : get_option( 'admin_email' ),
+		'img'           => $img,
+		'badge'         => $badge,
+		'title'         => $title,
+		'sidebar_title' => "Hi, I'm {$name}!",
+		'caption'       => $caption,
+		'role'          => $role,
+		'p1'            => $p1,
+		'p2'            => $p2,
+		'sidebar_bio'   => $sidebar_bio,
+		'signature'     => $signature,
+		'btn_text'      => $btn_text,
+		'btn_url'       => $btn_url,
+	);
+}
+
+/**
  * YSF Native Local Avatars Integration & Profile
  */
 require get_template_directory() . '/inc/custom-avatar.php';
@@ -1621,7 +1693,12 @@ function ysf_pages_auto_router() {
 		exit;
 	}
 
+	// If a real published WP page exists for /contact-us/ or /about-us/, let WordPress render it with full $post context.
 	if ( 'contact-us' === $lower ) {
+		$real_page = get_page_by_path( 'contact-us', OBJECT, 'page' );
+		if ( $real_page && 'publish' === $real_page->post_status ) {
+			return;
+		}
 		$template = get_template_directory() . '/page-contact-us.php';
 		if ( file_exists( $template ) ) {
 			global $wp_query;
@@ -1640,6 +1717,10 @@ function ysf_pages_auto_router() {
 	}
 
 	if ( 'about-us' === $lower ) {
+		$real_page = get_page_by_path( 'about-us', OBJECT, 'page' );
+		if ( $real_page && 'publish' === $real_page->post_status ) {
+			return;
+		}
 		$template = get_template_directory() . '/page-about-us.php';
 		if ( file_exists( $template ) ) {
 			global $wp_query;
@@ -1647,6 +1728,37 @@ function ysf_pages_auto_router() {
 			$wp_query->is_404  = false;
 			$wp_query->is_page = true;
 			include $template;
+			exit;
+		}
+	}
+
+	// Zero-404 virtual fallback for selected managed legal pages if rewrite rules haven't flushed yet
+	if ( function_exists( 'ysf_get_pages_catalog' ) && function_exists( 'ysf_get_selected_page_slugs' ) ) {
+		$catalog  = ysf_get_pages_catalog();
+		$selected = ysf_get_selected_page_slugs();
+		if ( isset( $catalog[ $lower ] ) && in_array( $lower, $selected, true ) && ! get_page_by_path( $lower, OBJECT, 'page' ) ) {
+			global $wp_query;
+			status_header( 200 );
+			$wp_query->is_404  = false;
+			$wp_query->is_page = true;
+			get_header();
+			?>
+			<main id="primary" class="site-main">
+				<article class="page type-page status-publish">
+					<header class="page-header-banner">
+						<div class="container">
+							<h1 class="page-header-banner__title"><?php echo esc_html( $catalog[ $lower ]['title'] ); ?></h1>
+						</div>
+					</header>
+					<div class="single-post-container" style="padding-top: 60px;">
+						<div class="entry-content">
+							<?php echo wp_kses_post( do_shortcode( ysf_get_general_page_content( $lower ) ) ); ?>
+						</div>
+					</div>
+				</article>
+			</main>
+			<?php
+			get_footer();
 			exit;
 		}
 	}

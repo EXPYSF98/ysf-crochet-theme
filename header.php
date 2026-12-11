@@ -86,7 +86,7 @@
 								<path d="M6 38l12-12" stroke-width="3"/>
 							</svg>
 						</span>
-						<span class="brand-logo__main"><?php echo esc_html( $site_title ?: 'MADE WITH SALLY' ); ?></span>
+						<span class="brand-logo__main"><?php echo esc_html( $site_title ?: 'CROCHETWITHCLARA' ); ?></span>
 						<span class="brand-logo__sub-wrap">
 							<span class="brand-logo__line"></span>
 							<span class="brand-logo__sub"><?php echo esc_html( get_theme_mod( 'ysf_logo_subtitle', 'CROCHET & CRAFTS' ) ); ?></span>

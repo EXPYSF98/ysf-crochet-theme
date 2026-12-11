@@ -12,23 +12,17 @@ if ( ! get_theme_mod( 'ysf_sidebar_show_author', true ) && ! get_theme_mod( 'ysf
 	return;
 }
 
-$author_img = get_theme_mod( 'ysf_welcome_img' );
-if ( empty( $author_img ) ) {
-	$author_id = get_post_field( 'post_author', get_the_ID() ) ?: 1;
-	$local_avatar_id = $author_id ? get_user_meta( $author_id, 'ysf_user_avatar', true ) : 0;
-	if ( $local_avatar_id ) {
-		$author_img = wp_get_attachment_image_url( $local_avatar_id, 'full' );
-	}
-}
-if ( empty( $author_img ) ) {
-	$author_img = get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.0';
-}
-
-$author_tag   = get_theme_mod( 'ysf_sidebar_author_tag', 'MEET THE DESIGNER' );
-$author_title = get_theme_mod( 'ysf_sidebar_author_title', 'Hi, I\'m Sally!' );
-$author_role  = get_theme_mod( 'ysf_author_role', 'Crochet Designer & Maker' );
-$author_bio   = get_theme_mod( 'ysf_author_bio', 'Welcome to Made With Sally! I design modern, beginner-friendly crochet patterns to help you slow down and make something beautiful with your own hands.' );
-$btn_url      = get_theme_mod( 'ysf_welcome_btn_url', '/about-us/' );
+$author           = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array();
+$author_img       = ! empty( $author['img'] ) ? $author['img'] : get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.1';
+$author_name      = ! empty( $author['name'] ) ? $author['name'] : 'Clara';
+$author_tag       = get_theme_mod( 'ysf_sidebar_author_tag', 'MEET THE DESIGNER' );
+$author_title     = ! empty( $author['sidebar_title'] ) ? $author['sidebar_title'] : "Hi, I'm {$author_name}!";
+$author_role      = ! empty( $author['role'] ) ? $author['role'] : 'Crochet Designer & Pattern Maker';
+$author_bio       = ! empty( $author['sidebar_bio'] ) ? $author['sidebar_bio'] : '';
+$author_caption   = ! empty( $author['caption'] ) ? $author['caption'] : "{$author_name} at work ♡";
+$author_signature = ! empty( $author['signature'] ) ? $author['signature'] : "xoxo, {$author_name}";
+$btn_text         = ! empty( $author['btn_text'] ) ? $author['btn_text'] : 'READ MY STORY →';
+$btn_url          = ! empty( $author['btn_url'] ) ? $author['btn_url'] : '/about-us/';
 ?>
 
 <div class="sidebar-author-widget craft-sidebar-polaroid" style="background: #FFFFFF; border: 1px solid #E8DFD3; border-radius: 18px; padding: 28px 24px; box-shadow: 0 4px 20px rgba(46,39,39,0.04); margin-bottom: 30px; text-align: center; position: relative;">
@@ -43,7 +37,7 @@ $btn_url      = get_theme_mod( 'ysf_welcome_btn_url', '/about-us/' );
 		<div class="polaroid-img-wrap" style="aspect-ratio: 1/1;">
 			<img src="<?php echo esc_url( $author_img ); ?>" alt="<?php echo esc_attr( $author_title ); ?>" width="180" height="180" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;" />
 		</div>
-		<div class="polaroid-caption" style="font-size: 1.15rem; margin-top: 8px;">Sally ♡</div>
+		<div class="polaroid-caption" style="font-size: 1.15rem; margin-top: 8px;"><?php echo esc_html( $author_caption ); ?></div>
 	</div>
 
 	<h4 style="font-family: var(--ff-heading); font-size: 1.35rem; font-weight: 700; color: #2E2727; margin-bottom: 4px;">
@@ -58,7 +52,7 @@ $btn_url      = get_theme_mod( 'ysf_welcome_btn_url', '/about-us/' );
 	</p>
 
 	<div style="margin-bottom: 18px;">
-		<span class="craft-signature" style="font-size: 1.9rem;">xoxo, Sally</span>
+		<span class="craft-signature" style="font-size: 1.9rem;"><?php echo esc_html( $author_signature ); ?></span>
 	</div>
 
 	<div>

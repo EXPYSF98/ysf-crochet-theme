@@ -310,25 +310,17 @@ get_header(); ?>
 	<!-- 4. MEET SALLY SECTION -->
 	<?php if ( get_theme_mod( 'ysf_show_welcome_section', true ) ) : ?>
 		<?php
-		$sally_img = get_theme_mod( 'ysf_welcome_img' );
-		if ( empty( $sally_img ) ) {
-			$author_id = 1;
-			$local_avatar_id = get_user_meta( $author_id, 'ysf_user_avatar', true );
-			if ( $local_avatar_id ) {
-				$sally_img = wp_get_attachment_image_url( $local_avatar_id, 'full' );
-			}
-		}
-		if ( empty( $sally_img ) ) {
-			$sally_img = get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.0';
-		}
-		$welcome_badge     = get_theme_mod( 'ysf_welcome_badge', 'BEHIND THE PATTERNS' );
-		$welcome_title     = get_theme_mod( 'ysf_welcome_title', "Hi, I'm Sally! Welcome to my cozy crochet corner." );
-		$welcome_caption   = get_theme_mod( 'ysf_welcome_img_caption', 'Sally at work ♡' );
-		$welcome_p1        = get_theme_mod( 'ysf_welcome_p1', "I started crocheting over ten years ago when my grandmother handed me a hook and a ball of dusty rose yarn. Since then, I've designed hundreds of beginner-friendly patterns made for everyday cozy living." );
-		$welcome_p2        = get_theme_mod( 'ysf_welcome_p2', "My mission is simple: clear, stress-free patterns that you can actually finish, with no confusing jargon or complicated abbreviations. Grab your hook, make a cup of tea, and let's create something beautiful together!" );
-		$welcome_signature = get_theme_mod( 'ysf_welcome_signature', 'xoxo, Sally' );
-		$welcome_btn_text  = get_theme_mod( 'ysf_welcome_btn_text', 'READ MY STORY →' );
-		$welcome_btn_url   = get_theme_mod( 'ysf_welcome_btn_url', '/about-us/' );
+		$author            = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array();
+		$sally_img         = ! empty( $author['img'] ) ? $author['img'] : get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.1';
+		$author_name       = ! empty( $author['name'] ) ? $author['name'] : 'Clara';
+		$welcome_badge     = ! empty( $author['badge'] ) ? $author['badge'] : 'BEHIND THE PATTERNS';
+		$welcome_title     = ! empty( $author['title'] ) ? $author['title'] : "Hi, I'm {$author_name}! Welcome to my cozy crochet corner.";
+		$welcome_caption   = ! empty( $author['caption'] ) ? $author['caption'] : "{$author_name} at work ♡";
+		$welcome_p1        = ! empty( $author['p1'] ) ? $author['p1'] : '';
+		$welcome_p2        = ! empty( $author['p2'] ) ? $author['p2'] : '';
+		$welcome_signature = ! empty( $author['signature'] ) ? $author['signature'] : "xoxo, {$author_name}";
+		$welcome_btn_text  = ! empty( $author['btn_text'] ) ? $author['btn_text'] : 'READ MY STORY →';
+		$welcome_btn_url   = ! empty( $author['btn_url'] ) ? $author['btn_url'] : '/about-us/';
 		?>
 		<section class="container">
 			<div class="craft-meet-sally">

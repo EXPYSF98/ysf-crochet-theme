@@ -428,12 +428,13 @@ function ysf_blog_customize_register_pro( $wp_customize ) {
 
 
 	// =========================================================================
-	// SECTION 7: HOMEPAGE MEET SALLY SECTION
+	// SECTION 7: AUTHOR & ABOUT IDENTITY (HOMEPAGE, ARTICLES & SIDEBAR)
 	// =========================================================================
 	$wp_customize->add_section( 'ysf_welcome_section', array(
-		'title'    => __( '7. Homepage: Meet Sally Section', 'ysf-blog' ),
-		'panel'    => 'ysf_blog_pro_panel',
-		'priority' => 45,
+		'title'       => __( '7. Author & About (Homepage + Articles)', 'ysf-blog' ),
+		'description' => __( 'One single place to edit your Name, Photo, Bio, and Signature — changes sync automatically across the Homepage, Article Bylaws, Article Sidebar, and About Page.', 'ysf-blog' ),
+		'panel'       => 'ysf_blog_pro_panel',
+		'priority'    => 45,
 	) );
 
 	$wp_customize->add_setting( 'ysf_show_welcome_section', array(
@@ -441,9 +442,30 @@ function ysf_blog_customize_register_pro( $wp_customize ) {
 		'sanitize_callback' => 'ysf_sanitize_checkbox',
 	) );
 	$wp_customize->add_control( 'ysf_show_welcome_section', array(
-		'label'   => __( 'Show Meet Sally Section on Homepage', 'ysf-blog' ),
+		'label'   => __( 'Show Author / About Section on Homepage', 'ysf-blog' ),
 		'section' => 'ysf_welcome_section',
 		'type'    => 'checkbox',
+	) );
+
+	$wp_customize->add_setting( 'ysf_author_name', array(
+		'default'           => 'Clara',
+		'sanitize_callback' => 'sanitize_text_field',
+	) );
+	$wp_customize->add_control( 'ysf_author_name', array(
+		'label'       => __( 'Author Name (Homepage, Articles & Sidebar)', 'ysf-blog' ),
+		'description' => __( 'Updates author name on articles, sidebar "Hi, I\'m..." title, and homepage.', 'ysf-blog' ),
+		'section'     => 'ysf_welcome_section',
+		'type'        => 'text',
+	) );
+
+	$wp_customize->add_setting( 'ysf_author_role', array(
+		'default'           => 'Crochet Designer & Pattern Maker',
+		'sanitize_callback' => 'sanitize_text_field',
+	) );
+	$wp_customize->add_control( 'ysf_author_role', array(
+		'label'   => __( 'Author Role / Subtitle (Article Sidebar)', 'ysf-blog' ),
+		'section' => 'ysf_welcome_section',
+		'type'    => 'text',
 	) );
 
 	$wp_customize->add_setting( 'ysf_welcome_badge', array(
@@ -457,11 +479,11 @@ function ysf_blog_customize_register_pro( $wp_customize ) {
 	) );
 
 	$wp_customize->add_setting( 'ysf_welcome_title', array(
-		'default'           => "Hi, I'm Sally! Welcome to my cozy crochet corner.",
+		'default'           => "Hi, I'm Clara! Welcome to my cozy crochet corner.",
 		'sanitize_callback' => 'sanitize_text_field',
 	) );
 	$wp_customize->add_control( 'ysf_welcome_title', array(
-		'label'   => __( 'Section Heading', 'ysf-blog' ),
+		'label'   => __( 'Homepage / About Heading', 'ysf-blog' ),
 		'section' => 'ysf_welcome_section',
 		'type'    => 'text',
 	) );
@@ -471,28 +493,28 @@ function ysf_blog_customize_register_pro( $wp_customize ) {
 		'sanitize_callback' => 'esc_url_raw',
 	) );
 	$wp_customize->add_control( new WP_Customize_Image_Control( $wp_customize, 'ysf_welcome_img', array(
-		'label'   => __( 'Upload Sally Photo (Polaroid)', 'ysf-blog' ),
-		'section' => 'ysf_welcome_section',
+		'label'       => __( 'Author Photo (Homepage, Articles Sidebar & About)', 'ysf-blog' ),
+		'section'     => 'ysf_welcome_section',
 	) ) );
 
 	$wp_customize->add_setting( 'ysf_welcome_img_caption', array(
-		'default'           => 'Sally at work ♡',
+		'default'           => 'Clara at work ♡',
 		'sanitize_callback' => 'sanitize_text_field',
 	) );
 	$wp_customize->add_control( 'ysf_welcome_img_caption', array(
-		'label'   => __( 'Polaroid Caption', 'ysf-blog' ),
+		'label'   => __( 'Polaroid Caption (Homepage, Sidebar & About)', 'ysf-blog' ),
 		'section' => 'ysf_welcome_section',
 		'type'    => 'text',
 	) );
 
 	$wp_customize->add_setting( 'ysf_welcome_p1', array(
-		'default'           => "I started crocheting over ten years ago when my grandmother handed me a hook and a ball of dusty rose yarn. Since then, I've designed hundreds of beginner-friendly patterns made for everyday cozy living.",
+		'default'           => "I started crocheting over ten years ago when my grandmother handed me a hook and a ball of dusty lavender yarn. Since then, I've designed hundreds of beginner-friendly patterns made for everyday cozy living.",
 		'sanitize_callback' => 'sanitize_textarea_field',
 	) );
 	$wp_customize->add_control( 'ysf_welcome_p1', array(
-		'label'   => __( 'Paragraph 1 Text', 'ysf-blog' ),
-		'section' => 'ysf_welcome_section',
-		'type'    => 'textarea',
+		'label'       => __( 'Paragraph 1 Text (Homepage + Default Article Sidebar Bio)', 'ysf-blog' ),
+		'section'     => 'ysf_welcome_section',
+		'type'        => 'textarea',
 	) );
 
 	$wp_customize->add_setting( 'ysf_welcome_p2', array(
@@ -500,17 +522,28 @@ function ysf_blog_customize_register_pro( $wp_customize ) {
 		'sanitize_callback' => 'sanitize_textarea_field',
 	) );
 	$wp_customize->add_control( 'ysf_welcome_p2', array(
-		'label'   => __( 'Paragraph 2 Text', 'ysf-blog' ),
+		'label'   => __( 'Paragraph 2 Text (Homepage & About Page)', 'ysf-blog' ),
 		'section' => 'ysf_welcome_section',
 		'type'    => 'textarea',
 	) );
 
+	$wp_customize->add_setting( 'ysf_author_bio', array(
+		'default'           => '',
+		'sanitize_callback' => 'sanitize_textarea_field',
+	) );
+	$wp_customize->add_control( 'ysf_author_bio', array(
+		'label'       => __( 'Short Sidebar Bio Override (Optional)', 'ysf-blog' ),
+		'description' => __( 'Leave empty to automatically display Paragraph 1 on the article sidebar.', 'ysf-blog' ),
+		'section'     => 'ysf_welcome_section',
+		'type'        => 'textarea',
+	) );
+
 	$wp_customize->add_setting( 'ysf_welcome_signature', array(
-		'default'           => 'xoxo, Sally',
+		'default'           => 'xoxo, Clara',
 		'sanitize_callback' => 'sanitize_text_field',
 	) );
 	$wp_customize->add_control( 'ysf_welcome_signature', array(
-		'label'   => __( 'Cursive Signature Text', 'ysf-blog' ),
+		'label'   => __( 'Cursive Signature (Homepage, Articles Sidebar & About)', 'ysf-blog' ),
 		'section' => 'ysf_welcome_section',
 		'type'    => 'text',
 	) );
@@ -540,31 +573,20 @@ function ysf_blog_customize_register_pro( $wp_customize ) {
 	// SECTION 8: SINGLE PATTERN & SIDEBAR OPTIONS
 	// =========================================================================
 	$wp_customize->add_section( 'ysf_single_recipe_section', array(
-		'title'    => __( '8. Single Pattern & Sidebar Options', 'ysf-blog' ),
-		'panel'    => 'ysf_blog_pro_panel',
-		'priority' => 50,
+		'title'       => __( '8. Single Pattern & Sidebar Display', 'ysf-blog' ),
+		'description' => __( 'Toggle visibility of article elements. Author Name, Photo & Bio are edited once in Section 7.', 'ysf-blog' ),
+		'panel'       => 'ysf_blog_pro_panel',
+		'priority'    => 50,
 	) );
 
 	$wp_customize->add_setting( 'ysf_show_single_featured_img', array( 'default' => true, 'sanitize_callback' => 'ysf_sanitize_checkbox' ) );
 	$wp_customize->add_control( 'ysf_show_single_featured_img', array( 'label' => __( 'Show Featured Image on Single Patterns', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'checkbox' ) );
 
 	$wp_customize->add_setting( 'ysf_sidebar_show_author', array( 'default' => true, 'sanitize_callback' => 'ysf_sanitize_checkbox' ) );
-	$wp_customize->add_control( 'ysf_sidebar_show_author', array( 'label' => __( 'Show Sally Polaroid in Sidebar', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'checkbox' ) );
+	$wp_customize->add_control( 'ysf_sidebar_show_author', array( 'label' => __( 'Show Author Polaroid in Sidebar', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'checkbox' ) );
 
 	$wp_customize->add_setting( 'ysf_sidebar_author_tag', array( 'default' => 'MEET THE DESIGNER', 'sanitize_callback' => 'sanitize_text_field' ) );
 	$wp_customize->add_control( 'ysf_sidebar_author_tag', array( 'label' => __( 'Sidebar Author Tag', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'text' ) );
-
-	$wp_customize->add_setting( 'ysf_sidebar_author_title', array( 'default' => "Hi, I'm Sally!", 'sanitize_callback' => 'sanitize_text_field' ) );
-	$wp_customize->add_control( 'ysf_sidebar_author_title', array( 'label' => __( 'Sidebar Author Title', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'text' ) );
-
-	$wp_customize->add_setting( 'ysf_author_role', array( 'default' => 'Crochet Designer & Pattern Maker', 'sanitize_callback' => 'sanitize_text_field' ) );
-	$wp_customize->add_control( 'ysf_author_role', array( 'label' => __( 'Sidebar Author Role', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'text' ) );
-
-	$wp_customize->add_setting( 'ysf_author_bio', array(
-		'default'           => 'Welcome to Made With Sally! I design modern, beginner-friendly crochet patterns to help you slow down and make something beautiful with your own hands.',
-		'sanitize_callback' => 'sanitize_textarea_field',
-	) );
-	$wp_customize->add_control( 'ysf_author_bio', array( 'label' => __( 'Sidebar Author Bio', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'textarea' ) );
 
 	$wp_customize->add_setting( 'ysf_sidebar_show_popular', array( 'default' => true, 'sanitize_callback' => 'ysf_sanitize_checkbox' ) );
 	$wp_customize->add_control( 'ysf_sidebar_show_popular', array( 'label' => __( 'Show Popular Patterns in Sidebar', 'ysf-blog' ), 'section' => 'ysf_single_recipe_section', 'type' => 'checkbox' ) );
@@ -725,5 +747,23 @@ if ( ! function_exists( 'ysf_sanitize_pinterest_verify' ) ) {
 		return sanitize_text_field( $input );
 	}
 }
+
+/**
+ * Sync Author Name edited in Customizer Section 7 across Pages Identity & WP User Display Name.
+ */
+function ysf_sync_author_identity_on_customizer_save() {
+	$author_name = trim( (string) get_theme_mod( 'ysf_author_name', '' ) );
+	if ( '' !== $author_name ) {
+		update_option( 'ysf_pages_owner_name', $author_name );
+		$current_user_id = get_current_user_id();
+		if ( $current_user_id > 0 ) {
+			wp_update_user( array(
+				'ID'           => $current_user_id,
+				'display_name' => $author_name,
+			) );
+		}
+	}
+}
+add_action( 'customize_save_after', 'ysf_sync_author_identity_on_customizer_save' );
 
 

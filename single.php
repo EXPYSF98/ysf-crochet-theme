@@ -41,9 +41,10 @@ get_header(); ?>
 						<h1 class="craft-single-title"><?php the_title(); ?></h1>
 
 						<!-- Meta bar (Author & Date) -->
+						<?php $ysf_post_author = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array( 'name' => ( get_the_author() ?: 'Clara' ) ); ?>
 						<div class="craft-meta-bar" style="margin-bottom: 25px;">
 							<div class="craft-meta-info">
-								<span class="craft-meta-author"><?php echo esc_html( get_the_author() ?: 'Sally' ); ?></span>
+								<span class="craft-meta-author"><?php echo esc_html( $ysf_post_author['name'] ); ?></span>
 								<span>•</span>
 								<time datetime="<?php echo esc_attr( get_the_date( 'c' ) ); ?>"><?php echo esc_html( get_the_date( 'F j, Y' ) ); ?></time>
 							</div>

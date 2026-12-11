@@ -30,9 +30,10 @@ if ( isset( $_POST['ysf_contact_submit'] ) ) {
 			$ysf_form_error = true;
 			$ysf_error_msg  = ysf_t( 'contact_error', 'Bitte fülle alle Pflichtfelder korrekt aus.' );
 		} else {
-			$admin_email = get_option( 'admin_email' );
-			$site_name   = get_bloginfo( 'name' );
-			$mail_subject = sprintf( '[%s Kontakt] %s', $site_name, $subject ? $subject : 'Neue Nachricht' );
+			$site_identity = function_exists( 'ysf_get_site_identity' ) ? ysf_get_site_identity() : array();
+			$admin_email   = ! empty( $site_identity['contact_email'] ) ? $site_identity['contact_email'] : get_option( 'admin_email' );
+			$site_name     = ! empty( $site_identity['site_name'] ) ? $site_identity['site_name'] : get_bloginfo( 'name' );
+			$mail_subject  = sprintf( '[%s Contact] %s', $site_name, $subject ? $subject : 'New Message' );
 			
 			$body  = "Name: $name\nE-Mail: $email\nBetreff: $subject\n\nNachricht:\n$message\n";
 			$headers = array(
@@ -73,7 +74,7 @@ if ( isset( $_POST['ysf_contact_submit'] ) ) {
 				$content = trim( get_the_content() );
 				$has_existing_form = false;
 				if ( ! empty( $content ) ) {
-					echo '<div class="contact-page-intro" style="margin-bottom: 24px;">' . wp_kses_post( $content ) . '</div>';
+					echo '<div class="contact-page-intro" style="margin-bottom: 24px;">' . wp_kses_post( apply_filters( 'the_content', $content ) ) . '</div>';
 					if ( strpos( $content, '<form' ) !== false ) {
 						$has_existing_form = true;
 					}

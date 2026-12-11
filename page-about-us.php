@@ -11,58 +11,59 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 get_header();
 
-$sally_img = get_theme_mod( 'ysf_welcome_img' );
-if ( empty( $sally_img ) ) {
-	$author_id = 1;
-	$local_avatar_id = get_user_meta( $author_id, 'ysf_user_avatar', true );
-	if ( $local_avatar_id ) {
-		$sally_img = wp_get_attachment_image_url( $local_avatar_id, 'full' );
-	}
-}
-if ( empty( $sally_img ) ) {
-	$sally_img = get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.0';
-}
+$author         = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array();
+$sally_img      = ! empty( $author['img'] ) ? $author['img'] : get_template_directory_uri() . '/assets/images/portrait-avatar.webp?ver=3.1';
+$author_name    = ! empty( $author['name'] ) ? $author['name'] : 'Clara';
+$site_brand     = ! empty( $author['site_brand'] ) ? $author['site_brand'] : ( get_bloginfo( 'name' ) ?: 'CrochetWithClara' );
+$about_caption  = ! empty( $author['caption'] ) ? $author['caption'] : "{$author_name} in studio ♡";
+$about_sign     = ! empty( $author['signature'] ) ? $author['signature'] : "xoxo, {$author_name}";
+$about_p1       = ! empty( $author['p1'] ) ? $author['p1'] : '';
+$about_p2       = ! empty( $author['p2'] ) ? $author['p2'] : '';
+
+$page_post      = get_queried_object();
+$raw_page_body  = ( $page_post instanceof WP_Post && ! empty( $page_post->post_content ) ) ? trim( (string) $page_post->post_content ) : '';
 ?>
 
 <main id="primary" class="site-main craft-about-page">
 
-	<!-- 1. HERO HEADER (Image 3) -->
+	<!-- 1. HERO HEADER -->
 	<section class="craft-about-hero container">
-		<span class="craft-hero-badge" style="margin-bottom: 16px;">✦ ABOUT MADE WITH SALLY</span>
-		<h1>A cozy little corner for <em>crochet lovers</em>.</h1>
-		<p>The story behind Made With Sally, the patterns I love to design, and why I believe anyone can learn to crochet and make something extraordinary.</p>
+		<span class="craft-hero-badge" style="margin-bottom: 16px;">✦ ABOUT <?php echo esc_html( strtoupper( $site_brand ) ); ?></span>
+		<h1>Welcome to <em><?php echo esc_html( $site_brand ); ?></em>.</h1>
+		<p>Meet <?php echo esc_html( $author_name ); ?>, the creator behind <?php echo esc_html( $site_brand ); ?>, and discover our story, values, and everyday inspiration.</p>
 	</section>
 
-	<!-- 2. STORY SPLIT (Image 3) -->
+	<!-- 2. STORY SPLIT -->
 	<section class="craft-story-section container">
 		<div class="craft-story-grid">
 			
-			<!-- Left: Sally Polaroid Photo with Washi Tape -->
+			<!-- Left: Author Polaroid Photo with Washi Tape -->
 			<div style="display: flex; justify-content: center;">
 				<div class="polaroid-card" style="width: 320px; transform: rotate(-2deg);">
 					<div class="washi-tape washi-tape--sage"></div>
 					<div class="polaroid-img-wrap">
-						<img src="<?php echo esc_url( $sally_img ); ?>" alt="Sally" width="300" height="300" loading="lazy" decoding="async" />
+						<img src="<?php echo esc_url( $sally_img ); ?>" alt="<?php echo esc_attr( $author_name ); ?>" width="300" height="300" loading="lazy" decoding="async" />
 					</div>
-					<div class="polaroid-caption">Sally in her studio ♡</div>
+					<div class="polaroid-caption"><?php echo esc_html( $about_caption ); ?></div>
 				</div>
 			</div>
 
 			<!-- Right: Story Narrative -->
 			<div class="craft-story-content">
-				<span style="font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--clr-primary, #B76E69); display: block; margin-bottom: 8px;">MY JOURNEY</span>
-				<h2>How It All Started</h2>
-				<p>
-					I started crocheting over ten years ago on a rainy autumn afternoon. My grandmother sat me down by the window, placed an ergonomic 4mm hook in my hand, and showed me how to make my very first chain stitch. What started as an awkward bundle of messy knots quickly blossomed into a lifelong passion.
-				</p>
-				<p>
-					Over the years, crochet became my favorite way to slow down, unplug from screens, and practice mindful creativity. I created Made With Sally to share that warmth with you—offering clean, modern, and frustration-free crochet patterns that anyone can follow with confidence.
-				</p>
-				<p>
-					Whether you're crafting baby shower keepsakes, cuddly plush toys for little ones, or cozy wearables for chilly mornings, I'm thrilled to have you here in this creative space!
-				</p>
+				<span style="font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--clr-primary, #B76E69); display: block; margin-bottom: 8px;">OUR STORY</span>
+				<h2>Hi, I'm <?php echo esc_html( $author_name ); ?> — Welcome to <?php echo esc_html( $site_brand ); ?></h2>
+				<?php if ( '' !== $raw_page_body ) : ?>
+					<div class="entry-content">
+						<?php echo wp_kses_post( apply_filters( 'the_content', $raw_page_body ) ); ?>
+					</div>
+				<?php else : ?>
+					<p><?php echo esc_html( $about_p1 ); ?></p>
+					<?php if ( ! empty( $about_p2 ) ) : ?>
+						<p><?php echo esc_html( $about_p2 ); ?></p>
+					<?php endif; ?>
+				<?php endif; ?>
 				<div style="margin-top: 24px;">
-					<span class="craft-signature" style="font-size: 2.4rem;">xoxo, Sally</span>
+					<span class="craft-signature" style="font-size: 2.4rem;"><?php echo esc_html( $about_sign ); ?></span>
 				</div>
 			</div>
 
@@ -116,7 +117,7 @@ if ( empty( $sally_img ) ) {
 	<section class="craft-favorites-section container" style="padding: 20px 0 50px 0;">
 		<div class="craft-section-header">
 			<div>
-				<h2 class="craft-section-title">Sally's Current Favorites</h2>
+				<h2 class="craft-section-title"><?php echo esc_html( $author_name ); ?>'s Current Favorites</h2>
 				<p class="craft-section-subtitle">The makes I find myself reaching for <em>again and again</em>.</p>
 			</div>
 			<a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="craft-view-all-link">

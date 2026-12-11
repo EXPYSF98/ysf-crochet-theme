@@ -13,16 +13,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 <footer class="footer craft-footer" id="colophon">
 	<div class="container craft-footer__container">
 		<div class="craft-footer__links">
-			<a href="<?php echo esc_url( home_url( '/about-us/' ) ); ?>"><?php echo esc_html__( 'About', 'ysf-blog' ); ?></a>
-			<a href="<?php echo esc_url( home_url( '/contact-us/' ) ); ?>"><?php echo esc_html__( 'Contact', 'ysf-blog' ); ?></a>
-			<a href="<?php echo esc_url( home_url( '/privacy-policy/' ) ); ?>"><?php echo esc_html__( 'Privacy Policy', 'ysf-blog' ); ?></a>
-			<a href="<?php echo esc_url( home_url( '/disclaimer/' ) ); ?>"><?php echo esc_html__( 'Disclaimer', 'ysf-blog' ); ?></a>
+			<?php
+			$footer_pages = function_exists( 'ysf_get_footer_page_links' ) ? ysf_get_footer_page_links() : array();
+			if ( ! empty( $footer_pages ) ) :
+				foreach ( $footer_pages as $fp ) :
+					?>
+					<a href="<?php echo esc_url( $fp['url'] ); ?>"><?php echo esc_html( $fp['label'] ); ?></a>
+					<?php
+				endforeach;
+			endif;
+			?>
 		</div>
 
 		<div class="craft-footer__divider" aria-hidden="true"></div>
 
 		<div class="craft-footer__bottom">
-			<span class="craft-footer__copy">&copy; <?php echo esc_html( date( 'Y' ) ); ?> <?php echo esc_html( get_bloginfo( 'name' ) ?: 'MADE WITH SALLY' ); ?>. <?php echo esc_html__( 'ALL RIGHTS RESERVED.', 'ysf-blog' ); ?></span>
+			<?php
+			$site_identity = function_exists( 'ysf_get_site_identity' ) ? ysf_get_site_identity() : array();
+			$footer_brand  = ! empty( $site_identity['site_name'] ) ? $site_identity['site_name'] : ( get_bloginfo( 'name' ) ?: 'CROCHETWITHCLARA' );
+			?>
+			<span class="craft-footer__copy">&copy; <?php echo esc_html( date( 'Y' ) ); ?> <?php echo esc_html( $footer_brand ); ?>. <?php echo esc_html__( 'ALL RIGHTS RESERVED.', 'ysf-blog' ); ?></span>
 			<?php
 			$pin_link = get_theme_mod( 'ysf_social_pinterest', 'https://pinterest.com/' );
 			if ( ! empty( $pin_link ) ) :
