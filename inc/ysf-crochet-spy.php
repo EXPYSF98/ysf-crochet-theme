@@ -61,6 +61,7 @@ class YSF_Crochet_Spy_Engine {
 		add_action( 'wp_ajax_ysf_crochet_reset_failed', array( $this, 'ajax_reset_failed' ) );
 		add_action( 'wp_ajax_ysf_crochet_export_csv', array( $this, 'ajax_export_pinterest_csv' ) );
 		add_action( 'wp_ajax_ysf_crochet_reset_done', array( $this, 'ajax_reset_done_pins' ) );
+		add_action( 'wp_ajax_ysf_crochet_fix_missing_images', array( $this, 'ajax_fix_missing_images' ) );
 		add_action( 'wp_ajax_ysf_crochet_toggle_status', array( $this, 'ajax_toggle_item_status' ) );
 		add_action( 'wp_ajax_ysf_crochet_toggle_autopilot', array( $this, 'ajax_toggle_autopilot' ) );
 		add_action( 'wp_ajax_ysf_crochet_bg_tick', array( $this, 'ajax_bg_tick' ) );
@@ -971,6 +972,73 @@ HTML;
 		wp_send_json_success( array( 'count' => (int) $updated, 'message' => sprintf( __( 'Reset %d pins back to wajd.', 'ysf-blog' ), (int) $updated ) ) );
 	}
 
+	/**
+	 * Repair already-published posts in the queue that are missing a Featured Image
+	 * (e.g. WebP sideload failures prior to v1.5.7).
+	 */
+	public function ajax_fix_missing_images() {
+		$nonce = isset( $_REQUEST['nonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'ysf_crochet_nonce' ) ) {
+			wp_send_json_error( 'Security check failed.' );
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( 'Permission denied.' );
+		}
+
+		global $wpdb;
+		$rows = $wpdb->get_results( "SELECT * FROM {$this->table_name} WHERE post_id > 0 AND status IN ('wajd','done','completed') ORDER BY id DESC LIMIT 100" );
+
+		$fixed   = 0;
+		$skipped = 0;
+		$failed  = 0;
+
+		foreach ( (array) $rows as $row ) {
+			$post_id = (int) $row->post_id;
+			if ( ! $post_id || ! get_post( $post_id ) ) {
+				continue;
+			}
+			if ( has_post_thumbnail( $post_id ) ) {
+				$skipped++;
+				continue;
+			}
+
+			$title      = $row->pin_title ?: ( $row->source_title ?: get_the_title( $post_id ) );
+			$candidates = array();
+			if ( ! empty( $row->source_url ) && filter_var( $row->source_url, FILTER_VALIDATE_URL ) ) {
+				$re_scraped = $this->scrape_recipe_source( $row->source_url );
+				if ( ! is_wp_error( $re_scraped ) && ! empty( $re_scraped['image_url'] ) ) {
+					$candidates[] = $re_scraped['image_url'];
+				}
+			}
+			if ( ! empty( $row->source_image ) && filter_var( $row->source_image, FILTER_VALIDATE_URL ) ) {
+				$candidates[] = $row->source_image;
+			}
+
+			$attached = false;
+			foreach ( array_unique( $candidates ) as $cand_url ) {
+				$aid = $this->sideload_image_to_media( $cand_url, $title, $post_id );
+				if ( $aid && ! is_wp_error( $aid ) ) {
+					set_post_thumbnail( $post_id, $aid );
+					$attached = true;
+					break;
+				}
+			}
+
+			if ( $attached ) {
+				$fixed++;
+			} else {
+				$failed++;
+			}
+		}
+
+		wp_send_json_success( array(
+			'fixed'   => $fixed,
+			'skipped' => $skipped,
+			'failed'  => $failed,
+			'message' => sprintf( 'Fixed %d posts missing Featured Image (%d already OK, %d failed).', $fixed, $skipped, $failed ),
+		) );
+	}
+
 	public function ajax_toggle_item_status() {
 		$nonce = isset( $_REQUEST['nonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['nonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, 'ysf_crochet_nonce' ) ) {
@@ -1048,12 +1116,15 @@ HTML;
 
 		$post_title = self::clean_text_entities( ! empty( $item->source_title ) ? $item->source_title : ( ! empty( $scraped['title'] ) ? $scraped['title'] : 'Cozy Crochet Pattern' ) );
 		
-		$best_image = '';
+		$image_candidates = array();
 		if ( ! empty( $scraped['image_url'] ) && filter_var( $scraped['image_url'], FILTER_VALIDATE_URL ) ) {
-			$best_image = $scraped['image_url'];
-		} elseif ( ! empty( $item->source_image ) && filter_var( $item->source_image, FILTER_VALIDATE_URL ) ) {
-			$best_image = $item->source_image;
+			$image_candidates[] = $scraped['image_url'];
 		}
+		if ( ! empty( $item->source_image ) && filter_var( $item->source_image, FILTER_VALIDATE_URL ) ) {
+			$image_candidates[] = $item->source_image;
+		}
+		$image_candidates = array_values( array_unique( $image_candidates ) );
+		$best_image       = $image_candidates[0] ?? '';
 
 		// 2. GENERATE PUNCHY 3-WORD TITLE VIA PHP (NO AI NEEDED)
 		$title_design = $this->generate_short_title_php( $post_title );
@@ -1062,13 +1133,15 @@ HTML;
 		$board_name = ! empty( $item->board_name ) ? self::clean_text_entities( $item->board_name ) : $this->classify_board_php( $post_title, $scraped['recipe_category'] ?? '' );
 		$pin_desc   = self::clean_text_entities( ! empty( $scraped['recipe_desc'] ) ? $scraped['recipe_desc'] : ( $item->source_desc ?: $post_title . ' — Free crochet pattern with easy step-by-step instructions. Perfect for beginners and experienced makers!' ) );
 
-		// 4. SIDELOAD FEATURED IMAGE TO MEDIA LIBRARY
-		$attach_id = 0;
+		// 4. SIDELOAD FEATURED IMAGE TO MEDIA LIBRARY (Try scraped image, then CSV fallback)
+		$attach_id      = 0;
 		$food_image_url = $best_image;
-		if ( ! empty( $best_image ) ) {
-			$attach_id = $this->sideload_image_to_media( $best_image, $post_title );
-			if ( $attach_id && ! is_wp_error( $attach_id ) ) {
-				$food_image_url = wp_get_attachment_url( $attach_id );
+		foreach ( $image_candidates as $cand_img ) {
+			$try_id = $this->sideload_image_to_media( $cand_img, $post_title );
+			if ( $try_id && ! is_wp_error( $try_id ) ) {
+				$attach_id      = $try_id;
+				$food_image_url = wp_get_attachment_url( $attach_id ) ?: $cand_img;
+				break;
 			}
 		}
 
@@ -1437,7 +1510,7 @@ HTML;
 			$parsed_url  = parse_url( $url );
 			$base_domain = ( $parsed_url['scheme'] ?? 'https' ) . '://' . ( $parsed_url['host'] ?? '' );
 
-			$child_nodes = $xpath->query( './/h2 | .//h3 | .//h4 | .//p | .//ul | .//ol | .//table | .//blockquote | .//figure | .//div[contains(@class, "wp-block-image")]', $content_node );
+			$child_nodes = $xpath->query( './/h2 | .//h3 | .//h4 | .//p | .//ul | .//ol | .//table | .//blockquote | .//figure | .//picture | .//div[contains(@class, "wp-block-image") or contains(@class, "wp-caption") or contains(@class, "gallery") or contains(@class, "post-image") or contains(@class, "entry-image")] | .//img[not(ancestor::figure) and not(ancestor::p) and not(ancestor::picture) and not(ancestor::div[contains(@class,"wp-block-image") or contains(@class,"wp-caption")])]', $content_node );
 			$seen_img_urls = array();
 			$processed_elements = array();
 
@@ -1470,8 +1543,15 @@ HTML;
 						}
 					}
 
-					$img_tags = $el->getElementsByTagName( 'img' );
-					$has_img  = $img_tags->length > 0 || $el->nodeName === 'img';
+					$img_tags = array();
+					if ( 'img' === strtolower( $el->nodeName ) ) {
+						$img_tags[] = $el;
+					} else {
+						foreach ( $el->getElementsByTagName( 'img' ) as $child_img ) {
+							$img_tags[] = $child_img;
+						}
+					}
+					$has_img = ! empty( $img_tags );
 
 					if ( $has_img ) {
 						$valid_block_imgs = 0;
@@ -1479,8 +1559,17 @@ HTML;
 						foreach ( $img_tags as $img_el ) {
 							$raw_src = $img_el->getAttribute( 'data-src' ) ?: ( $img_el->getAttribute( 'data-lazy-src' ) ?: ( $img_el->getAttribute( 'data-original' ) ?: ( $img_el->getAttribute( 'data-orig-file' ) ?: $img_el->getAttribute( 'src' ) ) ) );
 
-							if ( empty( $raw_src ) || strpos( $raw_src, 'data:image' ) === 0 || strpos( $raw_src, 'blank.gif' ) !== false ) {
+							if ( empty( $raw_src ) || 0 === strpos( $raw_src, 'data:' ) || false !== strpos( $raw_src, 'blank.gif' ) ) {
 								$srcset = $img_el->getAttribute( 'data-srcset' ) ?: $img_el->getAttribute( 'srcset' );
+								if ( empty( $srcset ) && $img_el->parentNode && 'picture' === strtolower( $img_el->parentNode->nodeName ) ) {
+									foreach ( $img_el->parentNode->getElementsByTagName( 'source' ) as $src_node ) {
+										$cand_set = $src_node->getAttribute( 'data-srcset' ) ?: $src_node->getAttribute( 'srcset' );
+										if ( ! empty( $cand_set ) ) {
+											$srcset = $cand_set;
+											break;
+										}
+									}
+								}
 								if ( ! empty( $srcset ) ) {
 									$parts = explode( ',', $srcset );
 									$last_part = trim( end( $parts ) );
@@ -1933,28 +2022,98 @@ HTML;
 		return $this->save_pin_png_bytes( $png_bytes, $title_design, $post_title );
 	}
 
-	private function sideload_image_to_media( $img_url, $title ) {
+	/**
+	 * Shared remote image downloader + MIME-safe WordPress Media Library sideloader.
+	 * Handles .webp, .png, .gif, .jpg accurately and auto-converts WebP/AVIF to JPG via GD if WP rejects MIME.
+	 */
+	private function download_and_sideload_image( $img_url, $post_id, $file_slug, $desc = '' ) {
 		require_once ABSPATH . 'wp-admin/includes/media.php';
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
 		$tmp = download_url( $img_url, 20 );
+
+		// Fallback with Chrome headers if download_url() was blocked by hotlink/UA filters
 		if ( is_wp_error( $tmp ) ) {
-			return false;
+			$parsed  = wp_parse_url( $img_url );
+			$referer = ( ! empty( $parsed['scheme'] ) && ! empty( $parsed['host'] ) ) ? ( $parsed['scheme'] . '://' . $parsed['host'] . '/' ) : '';
+			$res     = wp_remote_get( $img_url, array(
+				'timeout'    => 20,
+				'sslverify'  => false,
+				'user-agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+				'headers'    => array(
+					'Accept'  => 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8',
+					'Referer' => $referer,
+				),
+			) );
+			if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+				return false;
+			}
+			$body = wp_remote_retrieve_body( $res );
+			if ( empty( $body ) ) {
+				return false;
+			}
+			$tmp = wp_tempnam( $file_slug );
+			if ( ! $tmp || false === @file_put_contents( $tmp, $body ) ) {
+				return false;
+			}
+		}
+
+		// Resolve real image extension from bytes first, then URL path
+		$mime_map = array(
+			'image/jpeg' => 'jpg',
+			'image/png'  => 'png',
+			'image/gif'  => 'gif',
+			'image/webp' => 'webp',
+			'image/avif' => 'avif',
+		);
+		$detected_mime = function_exists( 'wp_get_image_mime' ) ? wp_get_image_mime( $tmp ) : false;
+		if ( $detected_mime && isset( $mime_map[ $detected_mime ] ) ) {
+			$ext = $mime_map[ $detected_mime ];
+		} else {
+			$path_ext = strtolower( pathinfo( parse_url( $img_url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+			$ext      = in_array( $path_ext, array( 'jpg', 'jpeg', 'png', 'webp', 'gif' ), true ) ? ( 'jpeg' === $path_ext ? 'jpg' : $path_ext ) : 'jpg';
 		}
 
 		$file_array = array(
-			'name'     => sanitize_title( $title ) . '_' . time() . '.jpg',
+			'name'     => sanitize_title( $file_slug ) . '_' . time() . '.' . $ext,
 			'tmp_name' => $tmp,
 		);
 
-		$id = media_handle_sideload( $file_array, 0, $title );
-		if ( is_wp_error( $id ) ) {
-			@unlink( $tmp );
-			return false;
+		$id = media_handle_sideload( $file_array, $post_id, $desc );
+		if ( ! is_wp_error( $id ) ) {
+			return $id;
 		}
 
-		return $id;
+		// Auto-convert WebP/AVIF/unaccepted MIME to JPEG via GD if WordPress rejected native format
+		if ( function_exists( 'imagecreatefromstring' ) && function_exists( 'imagejpeg' ) && file_exists( $tmp ) ) {
+			$raw_bytes = @file_get_contents( $tmp );
+			$gd_img    = $raw_bytes ? @imagecreatefromstring( $raw_bytes ) : false;
+			if ( $gd_img ) {
+				$jpg_tmp = wp_tempnam( $file_slug . '.jpg' );
+				if ( $jpg_tmp && @imagejpeg( $gd_img, $jpg_tmp, 92 ) ) {
+					imagedestroy( $gd_img );
+					@unlink( $tmp );
+					$id = media_handle_sideload( array(
+						'name'     => sanitize_title( $file_slug ) . '_' . time() . '.jpg',
+						'tmp_name' => $jpg_tmp,
+					), $post_id, $desc );
+					if ( ! is_wp_error( $id ) ) {
+						return $id;
+					}
+					@unlink( $jpg_tmp );
+					return false;
+				}
+				imagedestroy( $gd_img );
+			}
+		}
+
+		@unlink( $tmp );
+		return false;
+	}
+
+	private function sideload_image_to_media( $img_url, $title, $post_id = 0 ) {
+		return $this->download_and_sideload_image( $img_url, $post_id, $title, $title );
 	}
 
 	public function sideload_content_images( $content, $post_id, $title ) {
@@ -1962,19 +2121,15 @@ HTML;
 			return $content;
 		}
 
-		require_once ABSPATH . 'wp-admin/includes/media.php';
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-
 		preg_match_all( '/<img[^>]+src=["\']([^"\']+)["\']/i', $content, $matches );
 		if ( empty( $matches[1] ) ) {
 			return $content;
 		}
 
-		$site_url  = get_site_url();
-		$site_host = parse_url( $site_url, PHP_URL_HOST );
+		$site_url       = get_site_url();
+		$site_host      = parse_url( $site_url, PHP_URL_HOST );
 		$downloaded_map = array();
-		$count = 0;
+		$count          = 0;
 
 		foreach ( array_unique( $matches[1] ) as $img_url ) {
 			if ( $count >= 8 ) {
@@ -1987,32 +2142,19 @@ HTML;
 			}
 
 			$clean_download_url = strtok( $img_url, '?' );
-			$tmp = download_url( $clean_download_url, 15 );
-			if ( is_wp_error( $tmp ) ) {
-				continue;
-			}
-
-			$ext = pathinfo( parse_url( $clean_download_url, PHP_URL_PATH ), PATHINFO_EXTENSION );
-			if ( empty( $ext ) || strlen( $ext ) > 4 || ! in_array( strtolower( $ext ), array( 'jpg', 'jpeg', 'png', 'webp', 'gif' ), true ) ) {
-				$ext = 'jpg';
-			}
-
-			$filename = sanitize_title( $title ) . '-step-' . ( $count + 1 ) . '_' . time() . '.' . $ext;
-
-			$file_array = array(
-				'name'     => $filename,
-				'tmp_name' => $tmp,
+			$attach_id          = $this->download_and_sideload_image(
+				$clean_download_url,
+				$post_id,
+				$title . '-step-' . ( $count + 1 ),
+				sanitize_text_field( $title ) . ' - Step ' . ( $count + 1 )
 			);
 
-			$attach_id = media_handle_sideload( $file_array, $post_id, sanitize_text_field( $title ) . ' - Step ' . ( $count + 1 ) );
-			if ( ! is_wp_error( $attach_id ) ) {
+			if ( $attach_id && ! is_wp_error( $attach_id ) ) {
 				$local_url = wp_get_attachment_url( $attach_id );
 				if ( $local_url ) {
 					$downloaded_map[ $img_url ] = $local_url;
 					$count++;
 				}
-			} else {
-				@unlink( $tmp );
 			}
 		}
 
@@ -2296,6 +2438,10 @@ HTML;
 
 							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-reset-done-btn" style="font-size: 12px; padding: 7px 12px;" title="Reset exported pins back to wajd">
 								<span class="dashicons dashicons-image-rotate"></span> Reset Done to 'wajd'
+							</button>
+
+							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-fix-missing-images-btn" style="font-size: 12px; padding: 7px 12px;" title="Attach missing Featured Images on published posts">
+								<span class="dashicons dashicons-format-image"></span> Fix Missing Images
 							</button>
 						</div>
 					</div>
@@ -3066,6 +3212,25 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 					} else {
 						alert('Reset failed: ' + res.data);
 					}
+				});
+			});
+
+			// Repair published posts missing Featured Images
+			$('#ysf-fix-missing-images-btn').on('click', function() {
+				const btn = $(this);
+				const origHtml = btn.html();
+				btn.prop('disabled', true).text('Fixing images...');
+				$.post(ajaxurl, { action: 'ysf_crochet_fix_missing_images', nonce: nonce }, function(res) {
+					btn.prop('disabled', false).html(origHtml);
+					if (res.success) {
+						alert(res.data.message);
+						location.reload();
+					} else {
+						alert('Error: ' + res.data);
+					}
+				}).fail(function() {
+					btn.prop('disabled', false).html(origHtml);
+					alert('Request failed.');
 				});
 			});
 
