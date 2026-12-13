@@ -2511,15 +2511,13 @@ HTML;
 											<button type="button" onclick="navigator.clipboard.writeText('<?php echo esc_js( $display_title ); ?>'); this.innerText='✓'; setTimeout(()=>this.innerText='📋', 1500);" style="background: none; border: none; cursor: pointer; font-size: 11px; color: #94a3b8; margin-left: 4px;" title="Copy Title">📋</button>
 										</td>
 
-										<!-- Column 2: Media_URL -->
+										<!-- Column 2: Media_URL (Link only — zero image bandwidth) -->
 										<td>
 											<?php if ( ! empty( $row->pin_image_url ) ) : ?>
-												<div style="display: flex; align-items: center; gap: 8px;">
-													<a href="<?php echo esc_url( $row->pin_image_url ); ?>" target="_blank" title="Open 1000x2100 Pinterest Pin">
-														<img src="<?php echo esc_url( $row->pin_image_url ); ?>" alt="Pin" style="width: 34px; height: 70px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-													</a>
-													<a href="<?php echo esc_url( $row->pin_image_url ); ?>" target="_blank" style="font-size: 11px; color: #2563eb; text-decoration: none; font-weight: 600;">View Pin ↗</a>
-												</div>
+												<a href="<?php echo esc_url( $row->pin_image_url ); ?>" target="_blank" rel="noopener" title="<?php echo esc_attr( $row->pin_image_url ); ?>" style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 6px; text-decoration: none; font-weight: 600; white-space: nowrap;">
+													<span class="dashicons dashicons-admin-links" style="font-size: 14px; width: 14px; height: 14px; line-height: 14px;"></span>
+													<span>View Pin ↗</span>
+												</a>
 											<?php else : ?>
 												<span style="color: #94a3b8; font-size: 11px;">-</span>
 											<?php endif; ?>
