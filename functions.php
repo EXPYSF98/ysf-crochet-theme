@@ -1155,8 +1155,10 @@ function ysf_blog_scripts() {
 	$ver_css  = file_exists( $css_file ) ? YSF_BLOG_VERSION . '.' . filemtime( $css_file ) : YSF_BLOG_VERSION;
 	$ver_js   = file_exists( $js_file ) ? YSF_BLOG_VERSION . '.' . filemtime( $js_file ) : YSF_BLOG_VERSION;
 
-	// Dynamic Google Fonts (Preloaded & Lightweight)
-	wp_enqueue_style( 'ysf-blog-fonts', ysf_blog_fonts_url(), array(), null );
+	// Load Google Fonts only when Customizer overrides the self-hosted defaults
+	if ( 'Playfair Display' !== get_theme_mod( 'ysf_heading_font', 'Playfair Display' ) || 'Plus Jakarta Sans' !== get_theme_mod( 'ysf_body_font', 'Plus Jakarta Sans' ) ) {
+		wp_enqueue_style( 'ysf-blog-fonts', ysf_blog_fonts_url(), array(), null );
+	}
 
 	// Theme Stylesheet (Minified)
 	wp_enqueue_style( 'ysf-blog-style', get_template_directory_uri() . $css_rel, array(), $ver_css );
@@ -1307,8 +1309,8 @@ function ysf_blog_dynamic_css() {
 			--clr-footer-link: #FFFFFF;
 			--clr-footer-muted: rgba(255, 255, 255, 0.85);
 			--clr-footer-divider: rgba(255, 255, 255, 0.20);
-			--ff-heading: '<?php echo esc_attr( $heading_font ); ?>', -apple-system, BlinkMacSystemFont, sans-serif;
-			--ff-body: '<?php echo esc_attr( $body_font ); ?>', -apple-system, BlinkMacSystemFont, sans-serif;
+			--ff-heading: '<?php echo esc_attr( $heading_font ); ?>', 'Playfair Display', Georgia, 'Times New Roman', serif;
+			--ff-body: '<?php echo esc_attr( $body_font ); ?>', 'Plus Jakarta Sans', 'Cairo', 'Helvetica Neue', Arial, sans-serif;
 		}
 
 		body {

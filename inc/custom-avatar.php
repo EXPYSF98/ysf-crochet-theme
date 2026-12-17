@@ -160,7 +160,7 @@ class YSF_Local_Avatars {
 		$pages_catalog  = function_exists( 'ysf_get_pages_catalog' ) ? ysf_get_pages_catalog() : array();
 		$selected_pages = function_exists( 'ysf_get_selected_page_slugs' ) ? ysf_get_selected_page_slugs() : array();
 		?>
-		<div class="wrap" style="max-width:980px;margin-top:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+		<div class="wrap" style="max-width:980px;margin-top:20px;font-family:'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif;">
 			
 			<!-- Header Banner -->
 			<div style="background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);color:#fff;padding:28px 32px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,0.08);margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">

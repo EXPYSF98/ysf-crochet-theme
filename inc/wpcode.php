@@ -95,7 +95,7 @@ class YSF_WPCode {
 		$body_code   = get_option( 'ysf_body_code', '' );
 		$footer_code = get_option( 'ysf_footer_code', '' );
 		?>
-		<div class="wrap" style="max-width:1120px;margin-top:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+		<div class="wrap" style="max-width:1120px;margin-top:20px;font-family:'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif;">
 			
 			<form method="post" action="">
 				<?php wp_nonce_field( 'ysf_wpcode_action', 'ysf_wpcode_nonce' ); ?>

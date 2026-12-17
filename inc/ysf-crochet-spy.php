@@ -2222,7 +2222,7 @@ HTML;
 		?>
 		<div class="wrap ysf-spy-wrap">
 			<style>
-				.ysf-spy-wrap { max-width: 1250px; margin: 20px auto; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+				.ysf-spy-wrap { max-width: 1250px; margin: 20px auto; font-family: 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif; }
 				.ysf-spy-header { background: linear-gradient(135deg, #1e293b, #0f172a); color: #fff; padding: 25px 30px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); display: flex; justify-content: space-between; align-items: center; }
 				.ysf-spy-header h1 { color: #fff; margin: 0 0 5px 0; font-size: 26px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
 				.ysf-spy-header p { margin: 0; color: #94a3b8; font-size: 14px; }
@@ -2480,7 +2480,7 @@ HTML;
 
 				<!-- Google Sheets Style Table -->
 				<div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff;">
-					<table class="ysf-table" style="margin-top: 0; min-width: 1050px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+					<table class="ysf-table" style="margin-top: 0; min-width: 1050px; font-family: 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif;">
 						<thead>
 							<tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1;">
 								<th style="width: 45px; text-align: center; color: #64748b;">#</th>
