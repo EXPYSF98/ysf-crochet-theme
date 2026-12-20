@@ -11,7 +11,7 @@
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
 	<?php if ( is_front_page() || is_home() ) : ?>
-		<meta name="description" content="<?php echo esc_attr( get_theme_mod( 'ysf_footer_desc', 'Einfach kochen. Besser geniessen — Rezepte, Inspiration und Genuss.' ) ); ?>">
+		<meta name="description" content="<?php echo esc_attr( function_exists( 'ysf_default_site_description' ) ? ysf_default_site_description() : get_bloginfo( 'description' ) ); ?>">
 	<?php elseif ( is_single() ) : ?>
 		<meta name="description" content="<?php echo esc_attr( get_the_excerpt() ); ?>">
 	<?php endif; ?>
@@ -46,7 +46,7 @@
 	<div class="container top-bar__inner">
 		<div class="top-bar__notice">
 			<?php
-			$top_text = ysf_i18n_mod( 'ysf_top_bar_text', 'top_bar_text', 'Hol Dir Mein Kostenloses Rezept-EBook →' );
+			$top_text = ysf_i18n_mod( 'ysf_top_bar_text', 'top_bar_text', 'Explore Free Crochet Patterns →' );
 			$top_link = get_theme_mod( 'ysf_top_bar_link', '#' );
 			?>
 			<a href="<?php echo esc_url( $top_link ); ?>" class="top-bar__link">
@@ -127,7 +127,7 @@
 
 			<!-- Right Actions: Search Modal Trigger & Mobile Hamburger -->
 			<div class="nav-bar__actions">
-				<button class="nav__search-btn" id="search-toggle" aria-label="<?php echo esc_attr( ysf_t( 'search', 'Rezept suchen' ) ); ?>">
+				<button class="nav__search-btn" id="search-toggle" aria-label="<?php echo esc_attr( ysf_t( 'search', 'Search patterns' ) ); ?>">
 					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 						<circle cx="11" cy="11" r="8"></circle>
 						<line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -145,7 +145,7 @@
 	<?php $header_ad = get_theme_mod( 'ysf_ad_header', '' ); ?>
 	<?php if ( ! empty( $header_ad ) ) : ?>
 		<div class="ysf-ad-container header-ad">
-			<span class="ysf-ad-label"><?php echo esc_html( ysf_t( 'ad_label', 'ANZEIGE' ) ); ?></span>
+			<span class="ysf-ad-label"><?php echo esc_html( ysf_t( 'ad_label', 'ADVERTISEMENT' ) ); ?></span>
 			<?php echo $header_ad; ?>
 		</div>
 	<?php endif; ?>
@@ -156,7 +156,7 @@
 	<div class="search-modal-content">
 		<button class="search-modal-close" id="search-close" aria-label="<?php echo esc_attr( ysf_t( 'close', 'Schließen' ) ); ?>">&times;</button>
 		<div class="search-modal-box">
-			<h3><?php echo esc_html( ysf_t( 'search', 'Rezept suchen' ) ); ?></h3>
+			<h3><?php echo esc_html( ysf_t( 'search', 'Search patterns' ) ); ?></h3>
 			<?php get_search_form(); ?>
 		</div>
 	</div>

@@ -25,6 +25,9 @@ function ysf_blog_setup() {
 	// Let WordPress manage the document title.
 	add_theme_support( 'title-tag' );
 
+	// Prevent duplicate <link rel="canonical"> alongside ysf_seo_meta_tags().
+	remove_action( 'wp_head', 'rel_canonical' );
+
 	// Enable support for Post Thumbnails on posts and pages.
 	add_theme_support( 'post-thumbnails' );
 
@@ -211,7 +214,7 @@ function ysf_blog_fonts_url() {
  */
 function ysf_get_i18n_strings( $lang = null ) {
 	if ( null === $lang ) {
-		$lang = get_theme_mod( 'ysf_theme_language', 'de' );
+		$lang = get_theme_mod( 'ysf_theme_language', 'en' );
 	}
 
 	$translations = array(
@@ -732,7 +735,7 @@ function ysf_get_i18n_strings( $lang = null ) {
 		),
 	);
 
-	return isset( $translations[ $lang ] ) ? $translations[ $lang ] : $translations['de'];
+	return isset( $translations[ $lang ] ) ? $translations[ $lang ] : $translations['en'];
 }
 
 function ysf_t( $key, $fallback = '' ) {
@@ -751,7 +754,7 @@ function ysf_t( $key, $fallback = '' ) {
  */
 function ysf_i18n_mod( $mod_key, $i18n_key, $custom_fallback = '' ) {
 	$val          = get_theme_mod( $mod_key );
-	$current_lang = get_theme_mod( 'ysf_theme_language', 'de' );
+	$current_lang = get_theme_mod( 'ysf_theme_language', 'en' );
 	$translated   = ysf_t( $i18n_key, $custom_fallback );
 
 	if ( empty( $val ) ) {
@@ -795,7 +798,7 @@ function ysf_insert_in_article_ad( $content ) {
 		return $content;
 	}
 
-	$ad_html = '<div class="ysf-ad-container in-article-ad"><span class="ysf-ad-label">' . esc_html( ysf_t( 'ad_label', 'ANZEIGE' ) ) . '</span>' . $ad_code . '</div>';
+	$ad_html = '<div class="ysf-ad-container in-article-ad"><span class="ysf-ad-label">' . esc_html( ysf_t( 'ad_label', 'ADVERTISEMENT' ) ) . '</span>' . $ad_code . '</div>';
 
 	$closing_p = '</p>';
 	$paragraphs = explode( $closing_p, $content );
@@ -818,34 +821,100 @@ add_filter( 'the_content', 'ysf_insert_in_article_ad', 20 );
 /**
  * SEO Meta Tags: OpenGraph, Twitter Cards, Robots & Canonical Link
  */
+function ysf_default_site_description() {
+	$desc = trim( (string) get_theme_mod( 'ysf_footer_desc', '' ) );
+	if ( '' === $desc ) {
+		$desc = trim( (string) get_bloginfo( 'description' ) );
+	}
+	if ( '' === $desc ) {
+		$desc = 'Free crochet patterns, step-by-step tutorials, amigurumi, blankets, and DIY yarn projects for every skill level.';
+	}
+	return $desc;
+}
+
+function ysf_filter_document_title_parts( $title ) {
+	if ( is_front_page() || is_home() ) {
+		$title['title']   = get_bloginfo( 'name' );
+		$title['tagline'] = 'Free Crochet Patterns & Step-by-Step Tutorials';
+	}
+	return $title;
+}
+add_filter( 'document_title_parts', 'ysf_filter_document_title_parts', 20 );
+
 function ysf_seo_meta_tags() {
 	if ( is_admin() ) {
 		return;
 	}
 
+	if ( is_404() || is_search() ) {
+		echo "\n<!-- YSF Blog SEO -->\n";
+		echo '<meta name="robots" content="noindex, follow">' . "\n";
+		echo "<!-- /YSF Blog SEO -->\n\n";
+		return;
+	}
+
 	$site_title  = get_bloginfo( 'name' );
-	$site_desc   = get_theme_mod( 'ysf_footer_desc', get_bloginfo( 'description' ) );
-	$current_url = is_singular() ? get_permalink() : home_url( add_query_arg( array(), $GLOBALS['wp']->request ?? '' ) );
-	$og_title    = $site_title;
+	$site_desc   = ysf_default_site_description();
+	$current_url = is_singular() ? get_permalink() : home_url( user_trailingslashit( $GLOBALS['wp']->request ?? '' ) );
+	if ( is_front_page() || is_home() ) {
+		$current_url = home_url( '/' );
+	}
+	$og_title    = $site_title . ' — Free Crochet Patterns & Tutorials';
 	$og_desc     = $site_desc;
-	$og_image    = get_theme_mod( 'ysf_welcome_img' ) ?: get_template_directory_uri() . '/assets/images/main-course.webp';
+	$og_image    = get_theme_mod( 'ysf_welcome_img' ) ?: '';
+	$og_img_w    = 0;
+	$og_img_h    = 0;
+	$og_img_alt  = $og_title;
 	$og_type     = 'website';
 
 	if ( is_singular() ) {
+		$post_id  = get_the_ID();
 		$og_type  = 'article';
-		$og_title = get_the_title() . ' — ' . $site_title;
-		$excerpt  = get_the_excerpt();
+		$og_title = get_the_title( $post_id ) . ' — ' . $site_title;
+		$excerpt  = get_the_excerpt( $post_id );
 		if ( ! empty( $excerpt ) ) {
 			$og_desc = wp_strip_all_tags( $excerpt );
 		}
-		if ( has_post_thumbnail() ) {
-			$og_image = get_the_post_thumbnail_url( get_the_ID(), 'full' );
+		if ( has_post_thumbnail( $post_id ) ) {
+			$thumb_id = get_post_thumbnail_id( $post_id );
+			$img_src  = wp_get_attachment_image_src( $thumb_id, 'full' );
+			if ( is_array( $img_src ) ) {
+				$og_image = $img_src[0];
+				$og_img_w = (int) $img_src[1];
+				$og_img_h = (int) $img_src[2];
+			}
+			$alt_meta   = get_post_meta( $thumb_id, '_wp_attachment_image_alt', true );
+			$og_img_alt = ! empty( $alt_meta ) ? $alt_meta : get_the_title( $post_id );
 		}
 	} elseif ( is_archive() ) {
-		$og_title = ( single_term_title( '', false ) ?: get_the_archive_title() ) . ' — ' . $site_title;
-	} elseif ( is_search() ) {
-		$og_title = sprintf( ysf_t( 'search_results' ) . ' "%s" — %s', get_search_query(), $site_title );
+		$term_name = single_term_title( '', false ) ?: wp_strip_all_tags( get_the_archive_title() );
+		$og_title  = $term_name . ' — ' . $site_title;
+		$term_desc = wp_strip_all_tags( term_description() );
+		if ( ! empty( $term_desc ) ) {
+			$og_desc = $term_desc;
+		}
+		$og_img_alt = $og_title;
 	}
+
+	if ( empty( $og_image ) ) {
+		$site_icon_url = get_site_icon_url( 512 );
+		if ( $site_icon_url ) {
+			$og_image = $site_icon_url;
+			$og_img_w = 512;
+			$og_img_h = 512;
+		}
+	} elseif ( 0 === $og_img_w ) {
+		$att_id = attachment_url_to_postid( $og_image );
+		if ( $att_id ) {
+			$img_src = wp_get_attachment_image_src( $att_id, 'full' );
+			if ( is_array( $img_src ) ) {
+				$og_img_w = (int) $img_src[1];
+				$og_img_h = (int) $img_src[2];
+			}
+		}
+	}
+
+	$trimmed_desc = wp_trim_words( $og_desc, 28 );
 
 	echo "\n<!-- YSF Blog SEO & Social Meta Tags -->\n";
 	echo '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">' . "\n";
@@ -854,14 +923,19 @@ function ysf_seo_meta_tags() {
 	echo '<meta property="og:type" content="' . esc_attr( $og_type ) . '">' . "\n";
 	echo '<meta property="og:site_name" content="' . esc_attr( $site_title ) . '">' . "\n";
 	echo '<meta property="og:title" content="' . esc_attr( $og_title ) . '">' . "\n";
-	echo '<meta property="og:description" content="' . esc_attr( wp_trim_words( $og_desc, 28 ) ) . '">' . "\n";
+	echo '<meta property="og:description" content="' . esc_attr( $trimmed_desc ) . '">' . "\n";
 	echo '<meta property="og:url" content="' . esc_url( $current_url ) . '">' . "\n";
 	if ( ! empty( $og_image ) ) {
 		echo '<meta property="og:image" content="' . esc_url( $og_image ) . '">' . "\n";
+		if ( $og_img_w > 0 && $og_img_h > 0 ) {
+			echo '<meta property="og:image:width" content="' . (int) $og_img_w . '">' . "\n";
+			echo '<meta property="og:image:height" content="' . (int) $og_img_h . '">' . "\n";
+		}
+		echo '<meta property="og:image:alt" content="' . esc_attr( $og_img_alt ) . '">' . "\n";
 	}
 	echo '<meta name="twitter:card" content="summary_large_image">' . "\n";
 	echo '<meta name="twitter:title" content="' . esc_attr( $og_title ) . '">' . "\n";
-	echo '<meta name="twitter:description" content="' . esc_attr( wp_trim_words( $og_desc, 28 ) ) . '">' . "\n";
+	echo '<meta name="twitter:description" content="' . esc_attr( $trimmed_desc ) . '">' . "\n";
 	if ( ! empty( $og_image ) ) {
 		echo '<meta name="twitter:image" content="' . esc_url( $og_image ) . '">' . "\n";
 	}
@@ -873,12 +947,20 @@ add_action( 'wp_head', 'ysf_seo_meta_tags', 2 );
  * Schema.org JSON-LD Structured Data for High Google Search Rankings
  */
 function ysf_seo_structured_data() {
-	if ( is_admin() ) {
+	if ( is_admin() || is_404() ) {
 		return;
 	}
 
 	$site_name = get_bloginfo( 'name' );
 	$home_url  = home_url( '/' );
+	$logo_url  = '';
+	$custom_logo_id = get_theme_mod( 'custom_logo' );
+	if ( $custom_logo_id ) {
+		$logo_url = wp_get_attachment_image_url( $custom_logo_id, 'full' ) ?: '';
+	}
+	if ( empty( $logo_url ) ) {
+		$logo_url = get_site_icon_url( 512 ) ?: '';
+	}
 
 	// 1. WebSite Schema with Sitelinks Searchbox
 	$website_schema = array(
@@ -886,21 +968,47 @@ function ysf_seo_structured_data() {
 		'@type'           => 'WebSite',
 		'name'            => $site_name,
 		'url'             => $home_url,
+		'description'     => ysf_default_site_description(),
 		'potentialAction' => array(
 			'@type'       => 'SearchAction',
 			'target'      => $home_url . '?s={search_term_string}',
 			'query-input' => 'required name=search_term_string',
 		),
 	);
+	echo '<script type="application/ld+json">' . wp_json_encode( $website_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
 
-	echo '<script type="application/ld+json">' . json_encode( $website_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+	// 2. Organization Schema
+	$org_schema = array(
+		'@context' => 'https://schema.org',
+		'@type'    => 'Organization',
+		'name'     => $site_name,
+		'url'      => $home_url,
+	);
+	if ( ! empty( $logo_url ) ) {
+		$org_schema['logo'] = array(
+			'@type' => 'ImageObject',
+			'url'   => $logo_url,
+		);
+	}
+	echo '<script type="application/ld+json">' . wp_json_encode( $org_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
 
-	// 2. Article / Recipe Schema on Single Post
+	// 3. BlogPosting + BreadcrumbList Schema on Single Post
 	if ( is_singular( 'post' ) ) {
 		$post_id     = get_the_ID();
 		$thumb_url   = has_post_thumbnail( $post_id ) ? get_the_post_thumbnail_url( $post_id, 'full' ) : '';
 		$author_prof = function_exists( 'ysf_get_author_profile' ) ? ysf_get_author_profile() : array();
 		$author_name = ! empty( $author_prof['name'] ) ? $author_prof['name'] : get_the_author_meta( 'display_name', get_post_field( 'post_author', $post_id ) );
+
+		$publisher = array(
+			'@type' => 'Organization',
+			'name'  => $site_name,
+		);
+		if ( ! empty( $logo_url ) ) {
+			$publisher['logo'] = array(
+				'@type' => 'ImageObject',
+				'url'   => $logo_url,
+			);
+		}
 
 		$article_schema = array(
 			'@context'         => 'https://schema.org',
@@ -916,12 +1024,9 @@ function ysf_seo_structured_data() {
 			),
 			'author'           => array(
 				'@type' => 'Person',
-				'name'  => $author_name ?: ( $site_name ?: get_bloginfo( 'name' ) ),
+				'name'  => $author_name ?: $site_name,
 			),
-			'publisher'        => array(
-				'@type' => 'Organization',
-				'name'  => $site_name,
-			),
+			'publisher'        => $publisher,
 		);
 
 		if ( ! empty( $thumb_url ) ) {
@@ -931,7 +1036,61 @@ function ysf_seo_structured_data() {
 			);
 		}
 
-		echo '<script type="application/ld+json">' . json_encode( $article_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+		echo '<script type="application/ld+json">' . wp_json_encode( $article_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+
+		$crumbs = array(
+			array(
+				'@type'    => 'ListItem',
+				'position' => 1,
+				'name'     => 'Home',
+				'item'     => $home_url,
+			),
+		);
+		$cats = get_the_category( $post_id );
+		$pos  = 2;
+		if ( ! empty( $cats ) ) {
+			$crumbs[] = array(
+				'@type'    => 'ListItem',
+				'position' => $pos++,
+				'name'     => $cats[0]->name,
+				'item'     => get_category_link( $cats[0]->term_id ),
+			);
+		}
+		$crumbs[] = array(
+			'@type'    => 'ListItem',
+			'position' => $pos,
+			'name'     => get_the_title( $post_id ),
+			'item'     => get_permalink( $post_id ),
+		);
+		$bc_schema = array(
+			'@context'        => 'https://schema.org',
+			'@type'           => 'BreadcrumbList',
+			'itemListElement' => $crumbs,
+		);
+		echo '<script type="application/ld+json">' . wp_json_encode( $bc_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+	} elseif ( is_category() || is_tag() ) {
+		$term = get_queried_object();
+		if ( $term && ! is_wp_error( $term ) ) {
+			$bc_schema = array(
+				'@context'        => 'https://schema.org',
+				'@type'           => 'BreadcrumbList',
+				'itemListElement' => array(
+					array(
+						'@type'    => 'ListItem',
+						'position' => 1,
+						'name'     => 'Home',
+						'item'     => $home_url,
+					),
+					array(
+						'@type'    => 'ListItem',
+						'position' => 2,
+						'name'     => $term->name,
+						'item'     => get_term_link( $term ),
+					),
+				),
+			);
+			echo '<script type="application/ld+json">' . wp_json_encode( $bc_schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+		}
 	}
 }
 add_action( 'wp_head', 'ysf_seo_structured_data', 3 );
@@ -1472,117 +1631,14 @@ function ysf_ajax_load_more_posts() {
 			'has_more'  => $paged < $query->max_num_pages,
 		) );
 	} else {
-		// Fallback Demo Posts Pool for fresh blogs testing Load More
-		$demo_pools = array(
-			2 => array(
-				array(
-					'title' => 'Ofengebackener Fetakäse mit Tomaten & Oliven',
-					'image' => 'main-course.webp',
-					'cat'   => 'Hauptgerichte',
-					'desc'  => 'Schneller mediterraner Klassiker aus dem Ofen. In 20 Minuten servierbereit mit frischem Baguette.',
-				),
-				array(
-					'title' => 'Hausgemachter Käsekuchen ohne Boden',
-					'image' => 'baking.webp',
-					'cat'   => 'Backen',
-					'desc'  => 'Cremiger Quarkkuchen mit feiner Zitronennote. Wunderbar fluffig und gelingt garantiert jedem.',
-				),
-				array(
-					'title' => 'Knuspriges Wiener Schnitzel mit Kartoffelsalat',
-					'image' => 'main-course.webp',
-					'cat'   => 'Hauptgerichte',
-					'desc'  => 'Der Klassiker der Alpenküche: goldgelb panierte Schnitzel serviert mit hausgemachtem Kartoffelsalat.',
-				),
-				array(
-					'title' => 'Cremiges Pilzrisotto mit Parmesan & Trüffelöl',
-					'image' => 'soup.webp',
-					'cat'   => 'Hauptgerichte',
-					'desc'  => 'Samtiges Risotto mit frischen Waldpilzen, cremigem Parmesan und einem Hauch Trüffelöl.',
-				),
-				array(
-					'title' => 'Frische Blaubeer-Muffins mit Streuseln',
-					'image' => 'pastry.webp',
-					'cat'   => 'Desserts',
-					'desc'  => 'Saftige Muffins vollgepackt mit frischen Heidelbeeren und gekrönt mit knusprigen Butterstreuseln.',
-				),
-				array(
-					'title' => 'Aromatischer Linseneintopf nach Omas Rezept',
-					'image' => 'soup.webp',
-					'cat'   => 'Suppen',
-					'desc'  => 'Herzhafter Eintopf mit Würstchen, Kartoffeln und feinem Essig-Schuss. Echtes Comfort Food.',
-				),
-			),
-			3 => array(
-				array(
-					'title' => 'Zarter Rindergulasch mit Rotwein & Spätzle',
-					'image' => 'main-course.webp',
-					'cat'   => 'Hauptgerichte',
-					'desc'  => 'Langsam geschmortes Rindergulasch in aromatischer Rotweinsoße mit frischen Butterspätzle.',
-				),
-				array(
-					'title' => 'Fluffige Pancake-Türme mit Ahornsirup',
-					'image' => 'pastry.webp',
-					'cat'   => 'Desserts',
-					'desc'  => 'Perfektes Sonntagsfrühstück: goldgelbe Pancakes serviert mit frischen Beeren und Ahornsirup.',
-				),
-				array(
-					'title' => 'Knusprige Flammenkuchen nach Elsässer Art',
-					'image' => 'baking.webp',
-					'cat'   => 'Backen',
-					'desc'  => 'Hauchdünner Teig mit Schmand, feinen Zwiebelringen und knusprigem Speck aus dem Steinofen.',
-				),
-				array(
-					'title' => 'Erfrischende Gazpacho mit Gurke & Basilikum',
-					'image' => 'salad.webp',
-					'cat'   => 'Salate',
-					'desc'  => 'Kalte sommerliche Tomatensuppe, ideal für heiße Tage. Mit Olivenöl und Knoblauch-Croutons.',
-				),
-				array(
-					'title' => 'Cremiger Kürbis-Suppentraum mit Kernöl',
-					'image' => 'soup.webp',
-					'cat'   => 'Suppen',
-					'desc'  => 'Samtige Hokkaido-Kürbissuppe mit Kokosmilch, gerösteten Kürbiskernen und Steirischem Kernöl.',
-				),
-				array(
-					'title' => 'Klassische Cinnamon Rolls mit Frischkäse-Frosting',
-					'image' => 'dessert.webp',
-					'cat'   => 'Desserts',
-					'desc'  => 'Weiche Zimtschnecken frisch aus dem Ofen mit schmelzendem Vanille-Frischkäse-Guss.',
-				),
-			),
-		);
-
-		$pool = isset( $demo_pools[ $paged ] ) ? $demo_pools[ $paged ] : $demo_pools[2];
-
-		foreach ( $pool as $demo ) {
-			?>
-			<article class="post-card reveal visible">
-				<div class="post-card__img-wrap">
-					<a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="post-card__img-link" aria-label="<?php echo esc_attr( $demo['title'] ); ?>">
-						<img src="<?php echo esc_url( get_template_directory_uri() . '/assets/images/' . $demo['image'] ); ?>" alt="<?php echo esc_attr( $demo['title'] ); ?>" class="post-card__img" loading="lazy" decoding="async" />
-					</a>
-					<span class="post-card__badge"><?php echo esc_html( $demo['cat'] ); ?></span>
-				</div>
-				<div class="post-card__body">
-					<h3 class="post-card__title">
-						<a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php echo esc_html( $demo['title'] ); ?></a>
-					</h3>
-					<p class="post-card__excerpt"><?php echo esc_html( $demo['desc'] ); ?></p>
-					<div class="post-card__footer">
-						<a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="post-card__link">
-							<?php echo esc_html( ysf_t( 'read_recipe', 'Zum Rezept' ) ); ?>
-							<svg viewBox="0 0 24 24"><path d="M5 12H19M19 12L13 6M19 12L13 18"/></svg>
-						</a>
-					</div>
-				</div>
-			</article>
-			<?php
+		// No more published posts
+		if ( ob_get_level() > 0 ) {
+			ob_end_clean();
 		}
-		$content = ob_get_clean();
 		wp_send_json_success( array(
-			'html'      => $content,
-			'max_pages' => 3,
-			'has_more'  => $paged < 3,
+			'html'      => '',
+			'max_pages' => $paged,
+			'has_more'  => false,
 		) );
 	}
 }

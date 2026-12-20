@@ -79,6 +79,9 @@ class YSF_WPCode {
 
 		// Save Settings
 		if ( isset( $_POST['ysf_wpcode_save'] ) && check_admin_referer( 'ysf_wpcode_action', 'ysf_wpcode_nonce' ) ) {
+			if ( ! current_user_can( 'unfiltered_html' ) ) {
+				wp_die( esc_html__( 'You do not have permission to save unfiltered scripts.', 'ysf-blog' ) );
+			}
 			// Use wp_unslash to preserve exact HTML / JS / Histats tracking codes without corruption
 			$header_code = isset( $_POST['ysf_header_code'] ) ? wp_unslash( $_POST['ysf_header_code'] ) : '';
 			$body_code   = isset( $_POST['ysf_body_code'] ) ? wp_unslash( $_POST['ysf_body_code'] ) : '';

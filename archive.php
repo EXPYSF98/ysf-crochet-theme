@@ -16,10 +16,10 @@ get_header(); ?>
 	<header class="archive-hero-banner">
 		<div class="container archive-hero-content">
 			<div class="archive-breadcrumb">
-				<a href="<?php echo esc_url( home_url( '/' ) ); ?>">home</a> &raquo; <?php echo esc_html( single_term_title( '', false ) ?: ( is_archive() ? get_the_archive_title() : 'Rezepte' ) ); ?>
+				<a href="<?php echo esc_url( home_url( '/' ) ); ?>">home</a> &raquo; <?php echo esc_html( single_term_title( '', false ) ?: ( is_archive() ? get_the_archive_title() : 'Patterns' ) ); ?>
 			</div>
 			<h1 class="archive-title">
-				<?php echo esc_html( single_term_title( '', false ) ?: ( is_archive() ? get_the_archive_title() : 'Rezepte' ) ); ?>
+				<?php echo esc_html( single_term_title( '', false ) ?: ( is_archive() ? get_the_archive_title() : 'Patterns' ) ); ?>
 			</h1>
 			<?php if ( get_the_archive_description() ) : ?>
 				<p class="archive-desc"><?php echo wp_kses_post( get_the_archive_description() ); ?></p>
@@ -61,51 +61,13 @@ get_header(); ?>
 
 			<div class="pagination-wrap" style="text-align: center; margin-top: 40px;">
 				<?php the_posts_pagination( array(
-					'prev_text' => '&larr; ' . esc_html__( 'Zurück', 'ysf-blog' ),
-					'next_text' => esc_html__( 'Weiter', 'ysf-blog' ) . ' &rarr;',
+					'prev_text' => '&larr; ' . esc_html__( 'Previous', 'ysf-blog' ),
+					'next_text' => esc_html__( 'Next', 'ysf-blog' ) . ' &rarr;',
 				) ); ?>
 			</div>
 
 		<?php else : ?>
-			<!-- Fallback Demo Recipes Matching Reference Image 3 -->
-			<div class="recipes-grid-4">
-				<?php
-				$demo_archive = array(
-					array( 'title' => 'Einfacher Halloumi Bowl Mit Reis Und Tzatziki Rezept', 'image' => 'salad.webp' ),
-					array( 'title' => 'Cremige Zitronen-Feta-Pasta – Einfach...', 'image' => 'main-course.webp' ),
-					array( 'title' => 'Saftige Blätterteig-Puten-Käse-Snacks Zum...', 'image' => 'baking.webp' ),
-					array( 'title' => 'Cremige Nudeln Mit Gemüse In Tomatensauce', 'image' => 'soup.webp' ),
-					array( 'title' => 'Orientalischer Rote Linsensalat Mit Feta Einfach...', 'image' => 'salad.webp' ),
-					array( 'title' => 'Knuspriger Gnocchi-Salat Mit Cremigem Joghurt...', 'image' => 'hero.webp' ),
-					array( 'title' => 'Saftige Pizza-Muffins Mit Salami Und Käse – Einfac...', 'image' => 'pastry.webp' ),
-					array( 'title' => 'Schnelle Pizzaschnecken Genießen – Saftig...', 'image' => 'baking.webp' ),
-					array( 'title' => 'Einfache Baguettescheiben Mit Tomaten &...', 'image' => 'hero.webp' ),
-					array( 'title' => 'Herzhafte Toskanische Suppe: Perfektes...', 'image' => 'soup.webp' ),
-				);
-				foreach ( $demo_archive as $item ) :
-					?>
-					<a href="#" class="recipe-card-box-item">
-						<div class="recipe-card-box-item__img-wrap">
-							<img src="<?php echo esc_url( get_template_directory_uri() . '/assets/images/' . $item['image'] ); ?>" alt="<?php echo esc_attr( $item['title'] ); ?>" class="recipe-card-box-item__img" width="300" height="300" loading="lazy" decoding="async" />
-						</div>
-						<div class="recipe-card-box-item__body">
-							<?php ysf_blog_rating_stars( 5.0 ); ?>
-							<h3 class="recipe-card-box-item__title"><?php echo esc_html( $item['title'] ); ?></h3>
-						</div>
-					</a>
-					<?php
-				endforeach;
-				?>
-			</div>
-
-			<div class="pagination-wrap" style="text-align: center; margin-top: 40px;">
-				<span class="page-numbers current">1</span>
-				<a class="page-numbers" href="#">2</a>
-				<a class="page-numbers" href="#">3</a>
-				<a class="page-numbers" href="#">4</a>
-				<span class="page-numbers dots">&hellip;</span>
-				<a class="page-numbers" href="#">28</a>
-			</div>
+			<p style="text-align:center;padding:40px 0;color:var(--clr-text-muted);">No crochet patterns found in this category yet.</p>
 		<?php endif; ?>
 	</div>
 

@@ -16,10 +16,10 @@ get_header(); ?>
 	<header class="archive-hero-banner">
 		<div class="container archive-hero-content">
 			<div class="archive-breadcrumb">
-				<a href="<?php echo esc_url( home_url( '/' ) ); ?>">home</a> &raquo; <?php echo esc_html( ysf_t( 'all_recipes', 'Alle Rezepte' ) ); ?>
+				<a href="<?php echo esc_url( home_url( '/' ) ); ?>">home</a> &raquo; <?php echo esc_html( ysf_t( 'all_recipes', 'All Patterns' ) ); ?>
 			</div>
 			<h1 class="archive-title">
-				<?php echo esc_html( ysf_t( 'all_recipes', 'Alle Rezepte & Inspirationen' ) ); ?>
+				<?php echo esc_html( ysf_t( 'all_recipes', 'All Crochet Patterns & Inspiration' ) ); ?>
 			</h1>
 		</div>
 	</header>
@@ -64,7 +64,7 @@ get_header(); ?>
 			</div>
 
 		<?php else : ?>
-			<p style="text-align: center; padding: 40px 0;"><?php echo esc_html( ysf_t( 'no_results', 'Keine Rezepte gefunden.' ) ); ?></p>
+			<p style="text-align: center; padding: 40px 0;"><?php echo esc_html( ysf_t( 'no_results', 'No patterns found.' ) ); ?></p>
 		<?php endif; ?>
 	</div>
 

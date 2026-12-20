@@ -17,36 +17,74 @@ $ysf_error_msg  = '';
 if ( isset( $_POST['ysf_contact_submit'] ) ) {
 	if ( ! empty( $_POST['ysf_hp_check'] ) ) {
 		$ysf_form_sent = true;
-	} elseif ( ! isset( $_POST['ysf_contact_nonce'] ) || ! wp_verify_nonce( $_POST['ysf_contact_nonce'], 'ysf_contact_action' ) ) {
+	} elseif ( ! isset( $_POST['ysf_contact_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['ysf_contact_nonce'] ) ), 'ysf_contact_action' ) ) {
 		$ysf_form_error = true;
-		$ysf_error_msg  = __( 'Sicherheitsprüfung fehlgeschlagen.', 'ysf-blog' );
+		$ysf_error_msg  = __( 'Security check failed. Please refresh the page and try again.', 'ysf-blog' );
 	} else {
-		$name    = sanitize_text_field( $_POST['ysf_contact_name'] ?? '' );
-		$email   = sanitize_email( $_POST['ysf_contact_email'] ?? '' );
-		$subject = sanitize_text_field( $_POST['ysf_contact_subject'] ?? '' );
-		$message = sanitize_textarea_field( $_POST['ysf_contact_message'] ?? '' );
+		$remote_ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) );
+		$client_ip = $remote_ip ?: 'unknown';
+		$cf_ip     = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) : '';
+		if ( $cf_ip && filter_var( $cf_ip, FILTER_VALIDATE_IP ) && $remote_ip ) {
+			$cf_cidrs = array( '173.245.48.0/20','103.21.244.0/22','103.22.200.0/22','103.31.4.0/22','141.101.64.0/18','108.162.192.0/18','190.93.240.0/20','188.114.96.0/20','197.234.240.0/22','198.41.128.0/17','162.158.0.0/15','104.16.0.0/13','104.24.0.0/14','172.64.0.0/13','131.0.72.0/22' );
+			if ( filter_var( $remote_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+				$ip_long = ip2long( $remote_ip );
+				foreach ( $cf_cidrs as $cidr ) {
+					list( $sub, $bits ) = explode( '/', $cidr );
+					$mask = -1 << ( 32 - (int) $bits );
+					if ( ( $ip_long & $mask ) === ( ip2long( $sub ) & $mask ) ) {
+						$client_ip = $cf_ip;
+						break;
+					}
+				}
+			} elseif ( filter_var( $remote_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+				$bin_ip = inet_pton( $remote_ip );
+				foreach ( array( '2400:cb00::/32','2606:4700::/32','2803:f800::/32','2405:b500::/32','2405:8100::/32','2a06:98c0::/29','2c0f:f248::/32' ) as $cidr ) {
+					list( $sub, $bits ) = explode( '/', $cidr );
+					$bytes = intdiv( (int) $bits, 8 );
+					if ( substr( $bin_ip, 0, $bytes ) === substr( inet_pton( $sub ), 0, $bytes ) ) {
+						$client_ip = $cf_ip;
+						break;
+					}
+				}
+			}
+		}
+		$rate_key  = 'ysf_contact_rl_' . md5( $client_ip );
+		$attempts  = (int) get_transient( $rate_key );
 
-		if ( empty( $name ) || empty( $email ) || empty( $message ) || ! is_email( $email ) ) {
+		if ( $attempts >= 5 ) {
 			$ysf_form_error = true;
-			$ysf_error_msg  = ysf_t( 'contact_error', 'Bitte fülle alle Pflichtfelder korrekt aus.' );
+			$ysf_error_msg  = __( 'Too many messages sent. Please wait 15 minutes and try again.', 'ysf-blog' );
 		} else {
-			$site_identity = function_exists( 'ysf_get_site_identity' ) ? ysf_get_site_identity() : array();
-			$admin_email   = ! empty( $site_identity['contact_email'] ) ? $site_identity['contact_email'] : get_option( 'admin_email' );
-			$site_name     = ! empty( $site_identity['site_name'] ) ? $site_identity['site_name'] : get_bloginfo( 'name' );
-			$mail_subject  = sprintf( '[%s Contact] %s', $site_name, $subject ? $subject : 'New Message' );
-			
-			$body  = "Name: $name\nE-Mail: $email\nBetreff: $subject\n\nNachricht:\n$message\n";
-			$headers = array(
-				'Content-Type: text/plain; charset=UTF-8',
-				'From: ' . $site_name . ' <' . $admin_email . '>',
-				'Reply-To: ' . $name . ' <' . $email . '>',
-			);
+			$name    = sanitize_text_field( wp_unslash( $_POST['ysf_contact_name'] ?? '' ) );
+			$email   = sanitize_email( wp_unslash( $_POST['ysf_contact_email'] ?? '' ) );
+			$subject = sanitize_text_field( wp_unslash( $_POST['ysf_contact_subject'] ?? '' ) );
+			$message = sanitize_textarea_field( wp_unslash( $_POST['ysf_contact_message'] ?? '' ) );
 
-			if ( wp_mail( $admin_email, $mail_subject, $body, $headers ) ) {
-				$ysf_form_sent = true;
-			} else {
+			if ( empty( $name ) || empty( $email ) || empty( $message ) || ! is_email( $email ) ) {
 				$ysf_form_error = true;
-				$ysf_error_msg  = ysf_t( 'contact_error', 'Fehler beim Senden.' );
+				$ysf_error_msg  = ysf_t( 'contact_error', 'Please fill out all required fields correctly.' );
+			} else {
+				$site_identity = function_exists( 'ysf_get_site_identity' ) ? ysf_get_site_identity() : array();
+				$admin_email   = ! empty( $site_identity['contact_email'] ) && is_email( $site_identity['contact_email'] ) ? $site_identity['contact_email'] : get_option( 'admin_email' );
+				$site_name     = ! empty( $site_identity['site_name'] ) ? $site_identity['site_name'] : get_bloginfo( 'name' );
+				$safe_name     = trim( preg_replace( '/[\r\n<>,"]+/', ' ', $name ) );
+				$safe_site     = trim( preg_replace( '/[\r\n<>,"]+/', ' ', $site_name ) );
+				$mail_subject  = sprintf( '[%s Contact] %s', $safe_site, $subject ? $subject : 'New Message' );
+
+				$body    = "Name: $name\nEmail: $email\nSubject: $subject\n\nMessage:\n$message\n";
+				$headers = array(
+					'Content-Type: text/plain; charset=UTF-8',
+					'From: ' . $safe_site . ' <' . $admin_email . '>',
+					'Reply-To: ' . $safe_name . ' <' . $email . '>',
+				);
+
+				if ( wp_mail( $admin_email, $mail_subject, $body, $headers ) ) {
+					set_transient( $rate_key, $attempts + 1, 15 * MINUTE_IN_SECONDS );
+					$ysf_form_sent = true;
+				} else {
+					$ysf_form_error = true;
+					$ysf_error_msg  = ysf_t( 'contact_error', 'Error sending message. Please try again later.' );
+				}
 			}
 		}
 	}

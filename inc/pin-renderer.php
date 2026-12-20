@@ -209,11 +209,373 @@ class YSF_Pin_Native_Renderer {
 	}
 
 	/**
+	 * All available layout options (used by Studio dropdown & AI prompt)
+	 */
+	public static function get_layout_options() {
+		return array(
+			'editorial_polaroid'    => 'Editorial Polaroid Frame',
+			'full_bleed_glass'      => 'Full-Bleed Luxury Glass Card',
+			'bold_split_banner'     => 'Bold Split Top Banner',
+			'scrapbook_tilt'        => 'Scrapbook Tilted Polaroid',
+			'minimal_magazine'      => 'Minimal Editorial Magazine',
+			'center_white_band'     => 'Split 2-Photo + Center Band',
+			'double_border_box'     => 'Double-Border Label Box',
+			'dark_center_band'      => 'Full/Split + Bold Color Band',
+			'editorial_header_cta'  => 'Clean Header + Bottom CTA Pill',
+			'top_soft_overlay'      => 'Borderless Photo + Soft Overlay',
+			'torn_label_badge'      => 'Torn Paper Paint Card',
+			'sticker_corner_circle' => 'Hero Photo + Circle Stamp Badge',
+		);
+	}
+
+	/**
+	 * Ready-to-click Viral Pinterest Preset Designs (modeled on top-performing Crochet pins)
+	 */
+	public static function get_viral_presets() {
+		return array(
+			array(
+				'name'              => 'Split Center White Band',
+				'layout'            => 'center_white_band',
+				'bg_color_1'        => '#FFFFFF',
+				'bg_color_2'        => '#F6F3EE',
+				'card_bg'           => '#FFFFFF',
+				'band_color'        => '#FFFFFF',
+				'band_opacity'      => 100,
+				'border_color'      => '#2E2623',
+				'photo_radius'      => 0,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 145,
+				'overlay_top'       => 0,
+				'overlay_bottom'    => 0,
+				'title_font'        => 'dm_serif',
+				'title_size'        => 76,
+				'title_color'       => '#1E1B18',
+				'title_uppercase'   => 1,
+				'title_position'    => 'center',
+				'title_shadow'      => 0,
+				'subtitle_text'     => 'Easy Crochet Pattern',
+				'subtitle_font'     => 'caveat',
+				'subtitle_color'    => 'ROTATION',
+				'top_pill_show'     => 0,
+				'top_pill_text'     => 'FREE PATTERN',
+				'top_pill_bg'       => '#1E1B18',
+				'top_pill_color'    => '#FFFFFF',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 0,
+				'cta_text'          => 'Get Free Pattern',
+				'cta_bg'            => '#1E1B18',
+				'cta_color'         => '#FFFFFF',
+				'domain_pill_show'  => 0,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#4A433E',
+			),
+			array(
+				'name'              => 'Double-Border Tote Box',
+				'layout'            => 'double_border_box',
+				'bg_color_1'        => '#F6F3EE',
+				'bg_color_2'        => '#EAE3DA',
+				'card_bg'           => '#FDFBF7',
+				'band_color'        => '#FDFBF7',
+				'band_opacity'      => 95,
+				'border_color'      => '#2B2623',
+				'photo_radius'      => 28,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 100,
+				'overlay_top'       => 0,
+				'overlay_bottom'    => 18,
+				'title_font'        => 'playfair',
+				'title_size'        => 68,
+				'title_color'       => '#1E1B18',
+				'title_uppercase'   => 0,
+				'title_position'    => 'bottom',
+				'title_shadow'      => 0,
+				'subtitle_text'     => 'Easy Handmade Pattern',
+				'subtitle_font'     => 'caveat',
+				'subtitle_color'    => '#4E4742',
+				'top_pill_show'     => 0,
+				'top_pill_text'     => 'FREE PATTERN',
+				'top_pill_bg'       => 'ROTATION',
+				'top_pill_color'    => '#FFFFFF',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 0,
+				'cta_text'          => 'Get Free Pattern',
+				'cta_bg'            => '#2B2623',
+				'cta_color'         => '#FFFFFF',
+				'domain_pill_show'  => 1,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#2B2623',
+			),
+			array(
+				'name'              => 'Bold Dark Split Band',
+				'layout'            => 'dark_center_band',
+				'bg_color_1'        => '#1D211E',
+				'bg_color_2'        => '#141715',
+				'card_bg'           => '#1D211E',
+				'band_color'        => '#242925',
+				'band_opacity'      => 96,
+				'border_color'      => '#E5D3B3',
+				'photo_radius'      => 0,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 140,
+				'overlay_top'       => 0,
+				'overlay_bottom'    => 12,
+				'title_font'        => 'playfair',
+				'title_size'        => 66,
+				'title_color'       => '#FFFFFF',
+				'title_uppercase'   => 0,
+				'title_position'    => 'center',
+				'title_shadow'      => 0,
+				'subtitle_text'     => 'Beginner Friendly Guide',
+				'subtitle_font'     => 'caveat',
+				'subtitle_color'    => '#E8D6B9',
+				'top_pill_show'     => 1,
+				'top_pill_text'     => 'FREE PATTERN',
+				'top_pill_bg'       => 'ROTATION',
+				'top_pill_color'    => '#FFFFFF',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 0,
+				'cta_text'          => 'Get Pattern',
+				'cta_bg'            => '#FFFFFF',
+				'cta_color'         => '#1E1B18',
+				'domain_pill_show'  => 1,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#FFFFFF',
+			),
+			array(
+				'name'              => 'Warm Gold Impact Band',
+				'layout'            => 'dark_center_band',
+				'bg_color_1'        => '#1A1612',
+				'bg_color_2'        => '#120F0C',
+				'card_bg'           => '#F5D26B',
+				'band_color'        => '#F5D26B',
+				'band_opacity'      => 97,
+				'border_color'      => '#1A1612',
+				'photo_radius'      => 0,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 145,
+				'overlay_top'       => 0,
+				'overlay_bottom'    => 10,
+				'title_font'        => 'montserrat',
+				'title_size'        => 64,
+				'title_color'       => '#16130F',
+				'title_uppercase'   => 1,
+				'title_position'    => 'center',
+				'title_shadow'      => 0,
+				'subtitle_text'     => '',
+				'subtitle_font'     => 'jakarta',
+				'subtitle_color'    => '#16130F',
+				'top_pill_show'     => 1,
+				'top_pill_text'     => 'SO EASY',
+				'top_pill_bg'       => '#16130F',
+				'top_pill_color'    => '#F5D26B',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 0,
+				'cta_text'          => '',
+				'cta_bg'            => '#16130F',
+				'cta_color'         => '#F5D26B',
+				'domain_pill_show'  => 1,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#F5D26B',
+			),
+			array(
+				'name'              => 'Clean Header + Bottom CTA',
+				'layout'            => 'editorial_header_cta',
+				'bg_color_1'        => '#FBF9F5',
+				'bg_color_2'        => '#F4EFE8',
+				'card_bg'           => '#FFFFFF',
+				'band_color'        => '#303431',
+				'band_opacity'      => 100,
+				'border_color'      => '#DDD5C9',
+				'photo_radius'      => 20,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 100,
+				'overlay_top'       => 0,
+				'overlay_bottom'    => 0,
+				'title_font'        => 'dm_serif',
+				'title_size'        => 72,
+				'title_color'       => '#2C302D',
+				'title_uppercase'   => 1,
+				'title_position'    => 'top',
+				'title_shadow'      => 0,
+				'subtitle_text'     => 'Free Pattern',
+				'subtitle_font'     => 'caveat',
+				'subtitle_color'    => 'ROTATION',
+				'top_pill_show'     => 1,
+				'top_pill_text'     => 'CROCHET',
+				'top_pill_bg'       => '#EAE4DC',
+				'top_pill_color'    => '#2C302D',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 1,
+				'cta_text'          => 'GET THE FREE PATTERN',
+				'cta_bg'            => '#303431',
+				'cta_color'         => '#FFFFFF',
+				'domain_pill_show'  => 0,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#6E665F',
+			),
+			array(
+				'name'              => 'Borderless Soft Overlay',
+				'layout'            => 'top_soft_overlay',
+				'bg_color_1'        => '#1A1612',
+				'bg_color_2'        => '#120F0C',
+				'card_bg'           => '#FFFFFF',
+				'band_color'        => '#000000',
+				'band_opacity'      => 60,
+				'border_color'      => '#FFFFFF',
+				'photo_radius'      => 0,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 100,
+				'overlay_top'       => 62,
+				'overlay_bottom'    => 28,
+				'title_font'        => 'playfair',
+				'title_size'        => 76,
+				'title_color'       => '#FFFFFF',
+				'title_uppercase'   => 0,
+				'title_position'    => 'top',
+				'title_shadow'      => 1,
+				'subtitle_text'     => 'Cozy Handmade Stitches',
+				'subtitle_font'     => 'caveat',
+				'subtitle_color'    => '#FFF4E6',
+				'top_pill_show'     => 0,
+				'top_pill_text'     => 'FREE PATTERN',
+				'top_pill_bg'       => 'ROTATION',
+				'top_pill_color'    => '#FFFFFF',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 0,
+				'cta_text'          => '',
+				'cta_bg'            => 'ROTATION',
+				'cta_color'         => '#FFFFFF',
+				'domain_pill_show'  => 1,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#FFFFFF',
+			),
+			array(
+				'name'              => 'Torn Paper Brush Card',
+				'layout'            => 'torn_label_badge',
+				'bg_color_1'        => '#1A1612',
+				'bg_color_2'        => '#1A1612',
+				'card_bg'           => '#FDFDFB',
+				'band_color'        => '#FDFDFB',
+				'band_opacity'      => 98,
+				'border_color'      => '#C9C0B5',
+				'photo_radius'      => 0,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 100,
+				'overlay_top'       => 18,
+				'overlay_bottom'    => 25,
+				'title_font'        => 'dm_serif',
+				'title_size'        => 74,
+				'title_color'       => '#1E1B18',
+				'title_uppercase'   => 1,
+				'title_position'    => 'top',
+				'title_shadow'      => 0,
+				'subtitle_text'     => 'Easy & Cozy',
+				'subtitle_font'     => 'caveat',
+				'subtitle_color'    => 'ROTATION',
+				'top_pill_show'     => 0,
+				'top_pill_text'     => '',
+				'top_pill_bg'       => 'ROTATION',
+				'top_pill_color'    => '#FFFFFF',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 0,
+				'stamp_label'       => '',
+				'stamp_value'       => '',
+				'cta_show'          => 0,
+				'cta_text'          => '',
+				'cta_bg'            => '#1E1B18',
+				'cta_color'         => '#FFFFFF',
+				'domain_pill_show'  => 1,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#1E1B18',
+			),
+			array(
+				'name'              => 'Hero + Circle Stamp Badge',
+				'layout'            => 'sticker_corner_circle',
+				'bg_color_1'        => '#E9E6E1',
+				'bg_color_2'        => '#DDD7CE',
+				'card_bg'           => '#FFFFFF',
+				'band_color'        => '#EAE6DF',
+				'band_opacity'      => 96,
+				'border_color'      => '#2B2623',
+				'photo_radius'      => 0,
+				'photo_tilt'        => 0,
+				'split_zoom'        => 100,
+				'overlay_top'       => 0,
+				'overlay_bottom'    => 10,
+				'title_font'        => 'montserrat',
+				'title_size'        => 66,
+				'title_color'       => '#1E1B18',
+				'title_uppercase'   => 1,
+				'title_position'    => 'top',
+				'title_shadow'      => 0,
+				'subtitle_text'     => 'Free Patterns Collection',
+				'subtitle_font'     => 'jakarta',
+				'subtitle_color'    => '#4E4742',
+				'top_pill_show'     => 0,
+				'top_pill_text'     => '',
+				'top_pill_bg'       => 'ROTATION',
+				'top_pill_color'    => '#FFFFFF',
+				'top_tag_show'      => 0,
+				'top_tag_text'      => '',
+				'stamp_show'        => 1,
+				'stamp_label'       => 'FREE',
+				'stamp_value'       => 'PATTERN',
+				'sticker_text'      => 'LINK ON PIN',
+				'cta_show'          => 0,
+				'cta_text'          => '',
+				'cta_bg'            => 'ROTATION',
+				'cta_color'         => '#FFFFFF',
+				'domain_pill_show'  => 0,
+				'decor_style'       => 'none',
+				'footer_text_color' => '#2B2623',
+			),
+		);
+	}
+
+	/**
 	 * Sanitize one visual design array against defaults
 	 */
 	public static function sanitize_design( $raw, $fallback_id = 1 ) {
 		$defaults = self::get_default_visual_designs()[0];
-		$allowed_layouts = array( 'editorial_polaroid', 'full_bleed_glass', 'bold_split_banner', 'scrapbook_tilt', 'minimal_magazine' );
+		$allowed_layouts = array(
+			'editorial_polaroid',
+			'full_bleed_glass',
+			'bold_split_banner',
+			'scrapbook_tilt',
+			'minimal_magazine',
+			'center_white_band',
+			'double_border_box',
+			'dark_center_band',
+			'editorial_header_cta',
+			'top_soft_overlay',
+			'torn_label_badge',
+			'sticker_corner_circle',
+		);
 		$allowed_fonts   = array_keys( self::get_available_fonts() );
 		$allowed_decor   = array( 'none', 'tape', 'stars', 'dashed' );
 
@@ -248,8 +610,17 @@ class YSF_Pin_Native_Renderer {
 		$d['cta_text']       = sanitize_text_field( $raw['cta_text'] ?? 'Get Free Pattern' );
 		$d['cta_bg']         = self::clean_color_or_rotation( $raw['cta_bg'] ?? 'ROTATION', 'ROTATION' );
 		$d['cta_color']      = self::clean_hex( $raw['cta_color'] ?? '#FFFFFF', '#FFFFFF' );
-		$d['decor_style']    = in_array( $raw['decor_style'] ?? '', $allowed_decor, true ) ? $raw['decor_style'] : 'tape';
+		$d['decor_style']       = in_array( $raw['decor_style'] ?? '', $allowed_decor, true ) ? $raw['decor_style'] : 'tape';
 		$d['footer_text_color'] = self::clean_hex( $raw['footer_text_color'] ?? '#2E2623', '#2E2623' );
+		$d['band_color']        = self::clean_color_or_rotation( $raw['band_color'] ?? '#1F2421', '#1F2421' );
+		$d['band_opacity']      = max( 20, min( 100, intval( $raw['band_opacity'] ?? 95 ) ) );
+		$allowed_pos            = array( 'top', 'center', 'bottom' );
+		$d['title_position']    = in_array( $raw['title_position'] ?? '', $allowed_pos, true ) ? $raw['title_position'] : 'center';
+		$d['title_shadow']      = isset( $raw['title_shadow'] ) ? ( ! empty( $raw['title_shadow'] ) ? 1 : 0 ) : 1;
+		$d['domain_pill_show']  = isset( $raw['domain_pill_show'] ) ? ( ! empty( $raw['domain_pill_show'] ) ? 1 : 0 ) : 1;
+		$d['border_color']      = self::clean_color_or_rotation( $raw['border_color'] ?? '#2E2623', '#2E2623' );
+		$d['sticker_text']      = sanitize_text_field( $raw['sticker_text'] ?? 'LINK ON PIN' );
+		$d['split_zoom']        = max( 100, min( 200, intval( $raw['split_zoom'] ?? 138 ) ) );
 
 		return $d;
 	}
@@ -310,6 +681,34 @@ class YSF_Pin_Native_Renderer {
 
 			case 'minimal_magazine':
 				self::render_layout_minimal_magazine( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'center_white_band':
+				self::render_layout_center_white_band( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'double_border_box':
+				self::render_layout_double_border_box( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'dark_center_band':
+				self::render_layout_dark_center_band( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'editorial_header_cta':
+				self::render_layout_editorial_header_cta( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'top_soft_overlay':
+				self::render_layout_top_soft_overlay( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'torn_label_badge':
+				self::render_layout_torn_label_badge( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
+				break;
+
+			case 'sticker_corner_circle':
+				self::render_layout_sticker_corner_circle( $canvas, $photo, $d, $title_clean, $brand_clean, $accent_hex, $resolve );
 				break;
 
 			case 'editorial_polaroid':
@@ -682,26 +1081,590 @@ class YSF_Pin_Native_Renderer {
 		}
 	}
 
+	/* ================================================================
+	   7 NEW VIRAL PINTEREST LAYOUTS (PHP GD — 0 MB Extra RAM)
+	================================================================ */
+
+	/**
+	 * Layout 6: Split 2-Photo Top & Bottom + Crisp Horizontal Center Band
+	 * (Inspired by "CHRISTMAS TREE STOCKING" / "PRIMAVERA FLOWER BABY BLANKET")
+	 */
+	private static function render_layout_center_white_band( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		$band_h = 520;
+		$top_h  = (int) ( ( $h - $band_h ) / 2 );
+		$bot_y  = $top_h + $band_h;
+		$bot_h  = $h - $bot_y;
+
+		if ( $photo ) {
+			self::draw_cover_photo_rounded( $canvas, $photo, 0, 0, $w, $top_h, 0 );
+			self::draw_cover_photo_zoomed( $canvas, $photo, 0, $bot_y, $w, $bot_h, $d['split_zoom'] / 100.0, 0.58 );
+		}
+
+		// Optional subtle edge shading on split photos
+		self::fill_vertical_gradient_alpha( $canvas, 0, $top_h - 60, $w, 60, '#000000', 127, 108 );
+		self::fill_vertical_gradient_alpha( $canvas, 0, $bot_y, $w, 60, '#000000', 108, 127 );
+
+		// Center band
+		$band_hex = $resolve( $d['band_color'] === '#1F2421' ? $d['card_bg'] : $d['band_color'] );
+		$alpha    = self::pct_to_gd_alpha( $d['band_opacity'] );
+		self::fill_rounded_rect_alpha( $canvas, 0, $top_h, $w, $band_h, 0, $band_hex, $alpha );
+
+		// Thin horizontal rule borders (top & bottom of band)
+		$border_hex = $resolve( $d['border_color'] );
+		self::fill_rounded_rect_alpha( $canvas, 0, $top_h, $w, 4, 0, $border_hex, 85 );
+		self::fill_rounded_rect_alpha( $canvas, 0, $bot_y - 4, $w, 4, 0, $border_hex, 85 );
+
+		// Decorative vertical side lines inside band
+		self::fill_rounded_rect_alpha( $canvas, 58, $top_h + 70, 3, $band_h - 140, 2, $border_hex, 90 );
+		self::fill_rounded_rect_alpha( $canvas, $w - 61, $top_h + 70, 3, $band_h - 140, 2, $border_hex, 90 );
+
+		$cy = $top_h + 78;
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			$sub_col = $resolve( $d['subtitle_color'] );
+			self::draw_centered_text( $canvas, self::strip_unsupported_chars( $d['subtitle_text'] ), $w / 2, $cy, self::font_path( $d['subtitle_font'] ), 38, $sub_col );
+			$cy += 98;
+		} else {
+			$cy += 58;
+		}
+
+		$title_end = self::draw_wrapped_centered_text( $canvas, $title, $w / 2, $cy, $w - 170, self::font_path( $d['title_font'] ), min( $d['title_size'], 70 ), $d['title_color'], 1.04, 3 );
+
+		if ( '' !== $brand ) {
+			$by = min( $bot_y - 36, max( $title_end + 56, $bot_y - 48 ) );
+			self::draw_centered_text( $canvas, strtolower( $brand ), $w / 2, $by, self::font_path( 'jakarta' ), 26, $d['footer_text_color'] );
+		}
+	}
+
+	/**
+	 * Layout 7: Full-Bleed Photo + Floating Double-Bordered Label Box
+	 * (Inspired by "Crochet Tote Bag — Easy Handmade Pattern")
+	 */
+	private static function render_layout_double_border_box( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		if ( $photo ) {
+			self::draw_cover_photo_rounded( $canvas, $photo, 0, 0, $w, $h, $d['photo_radius'] );
+		}
+		if ( $d['overlay_top'] > 0 ) {
+			self::fill_vertical_gradient_alpha( $canvas, 0, 0, $w, 420, '#000000', self::opacity_to_gd_alpha( $d['overlay_top'] ), 127 );
+		}
+		if ( $d['overlay_bottom'] > 0 ) {
+			self::fill_vertical_gradient_alpha( $canvas, 0, $h - 520, $w, 520, '#000000', 127, self::opacity_to_gd_alpha( $d['overlay_bottom'] ) );
+		}
+
+		$box_w = $w - 130;
+		$box_h = 350;
+		$box_x = 70;
+		if ( 'top' === $d['title_position'] ) {
+			$box_y = 140;
+		} elseif ( 'center' === $d['title_position'] ) {
+			$box_y = (int) ( ( $h - $box_h ) / 2 );
+		} else {
+			$box_y = $h - $box_h - 170;
+		}
+
+		// Soft shadow behind card
+		self::fill_rounded_rect_alpha( $canvas, $box_x + 8, $box_y + 12, $box_w, $box_h, 12, '#000000', 100 );
+
+		// Main card fill
+		$card_alpha = self::pct_to_gd_alpha( $d['band_opacity'] );
+		self::fill_rounded_rect_alpha( $canvas, $box_x, $box_y, $box_w, $box_h, 10, $d['card_bg'], $card_alpha );
+
+		// Double border frame (crisp outer + delicate inner)
+		$border_hex = $resolve( $d['border_color'] );
+		self::stroke_rounded_rect( $canvas, $box_x, $box_y, $box_w, $box_h, 10, $border_hex, 4 );
+		self::stroke_rounded_rect( $canvas, $box_x + 14, $box_y + 14, $box_w - 28, $box_h - 28, 6, $border_hex, 2 );
+
+		// Title + subtitle inside box
+		$title_y = $box_y + 120;
+		$end_y = self::draw_wrapped_centered_text( $canvas, $title, $w / 2, $title_y, $box_w - 100, self::font_path( $d['title_font'] ), $d['title_size'], $d['title_color'], 1.05, 2 );
+
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			$sub_col = $resolve( $d['subtitle_color'] );
+			self::draw_centered_text( $canvas, self::strip_unsupported_chars( $d['subtitle_text'] ), $w / 2, min( $box_y + $box_h - 52, $end_y + 64 ), self::font_path( $d['subtitle_font'] ), 34, $sub_col );
+		}
+
+		if ( ! empty( $d['top_pill_show'] ) && ! empty( $d['top_pill_text'] ) ) {
+			$pt = self::strip_unsupported_chars( $d['top_pill_text'] );
+			$m  = self::measure_pill( $pt, 'jakarta', 20, 28, 12 );
+			self::draw_pill( $canvas, (int) ( ( $w - $m['w'] ) / 2 ), $box_y - (int) ( $m['h'] / 2 ), $pt, 'jakarta', 20, $resolve( $d['top_pill_bg'] ), $d['top_pill_color'], 28, 12 );
+		}
+
+		if ( '' !== $brand && ! empty( $d['domain_pill_show'] ) ) {
+			self::draw_domain_pill( $canvas, strtolower( $brand ), $w / 2, $h - 110, '#1E1B18', '#FFFFFF' );
+		}
+	}
+
+	/**
+	 * Layout 8: Bold Contrast Strip (Dark Luxury OR Warm Gold Impact Band)
+	 * (Inspired by "Round Crochet Placemat" & "Crochet Mini Backpack" & Yellow Band viral pins)
+	 */
+	private static function render_layout_dark_center_band( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		$band_h = 440;
+		$band_y = ( 'top' === $d['title_position'] ) ? 150 : ( ( 'bottom' === $d['title_position'] ) ? ( $h - $band_h - 210 ) : (int) ( ( $h - $band_h ) / 2 ) );
+
+		if ( $photo ) {
+			if ( 'center' === $d['title_position'] && $d['split_zoom'] > 105 ) {
+				self::draw_cover_photo_rounded( $canvas, $photo, 0, 0, $w, $band_y, 0 );
+				self::draw_cover_photo_zoomed( $canvas, $photo, 0, $band_y + $band_h, $w, $h - ( $band_y + $band_h ), $d['split_zoom'] / 100.0, 0.62 );
+			} else {
+				self::draw_cover_photo_rounded( $canvas, $photo, 0, 0, $w, $h, $d['photo_radius'] );
+			}
+		}
+
+		// Subtle dark vignette at bottom for domain readability
+		if ( $d['overlay_bottom'] > 0 ) {
+			self::fill_vertical_gradient_alpha( $canvas, 0, $h - 320, $w, 320, '#000000', 127, self::opacity_to_gd_alpha( max( 35, $d['overlay_bottom'] ) ) );
+		}
+
+		// Full-width bold strip
+		$band_hex   = $resolve( $d['band_color'] );
+		$band_alpha = self::pct_to_gd_alpha( $d['band_opacity'] );
+		self::fill_rounded_rect_alpha( $canvas, 0, $band_y, $w, $band_h, 0, $band_hex, $band_alpha );
+
+		// Crisp top & bottom accent lines
+		$border_hex = $resolve( $d['border_color'] );
+		self::fill_rounded_rect_alpha( $canvas, 0, $band_y, $w, 6, 0, $border_hex, 20 );
+		self::fill_rounded_rect_alpha( $canvas, 0, $band_y + $band_h - 6, $w, 6, 0, $border_hex, 20 );
+
+		// Eyebrow pill overlapping top edge of strip
+		if ( ! empty( $d['top_pill_show'] ) && ! empty( $d['top_pill_text'] ) ) {
+			$pt = strtoupper( self::strip_unsupported_chars( $d['top_pill_text'] ) );
+			$m  = self::measure_pill( $pt, 'montserrat', 22, 30, 12 );
+			self::draw_pill( $canvas, (int) ( ( $w - $m['w'] ) / 2 ), $band_y - (int) ( $m['h'] / 2 ), $pt, 'montserrat', 22, $resolve( $d['top_pill_bg'] ), $d['top_pill_color'], 30, 12 );
+		}
+
+		// Big bold headline centered inside strip
+		$ty = $band_y + ( ! empty( $d['subtitle_text'] ) ? 128 : 155 );
+		$end_y = self::draw_wrapped_centered_text( $canvas, $title, $w / 2, $ty, $w - 110, self::font_path( $d['title_font'] ), $d['title_size'], $d['title_color'], 1.08, 3 );
+
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			self::draw_centered_text( $canvas, self::strip_unsupported_chars( $d['subtitle_text'] ), $w / 2, min( $band_y + $band_h - 46, $end_y + 58 ), self::font_path( $d['subtitle_font'] ), 34, $resolve( $d['subtitle_color'] ) );
+		}
+
+		if ( '' !== $brand ) {
+			if ( ! empty( $d['domain_pill_show'] ) ) {
+				self::draw_domain_pill( $canvas, strtolower( $brand ), $w / 2, $h - 108, '#16130F', $d['footer_text_color'] );
+			} else {
+				self::draw_centered_text( $canvas, strtolower( $brand ), $w / 2, $h - 68, self::font_path( 'jakarta' ), 26, $d['footer_text_color'] );
+			}
+		}
+	}
+
+	/**
+	 * Layout 9: Clean Editorial Header + Framed Photo + Bottom Pill CTA Button
+	 * (Inspired by "Cozy Christmas Slipper Socks" & "One Cozy Scarf")
+	 */
+	private static function render_layout_editorial_header_cta( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		$y = 66;
+
+		// Top small eyebrow tag
+		if ( ! empty( $d['top_pill_show'] ) && ! empty( $d['top_pill_text'] ) ) {
+			$pt = strtoupper( self::strip_unsupported_chars( $d['top_pill_text'] ) );
+			$m  = self::measure_pill( $pt, 'jakarta', 20, 28, 10 );
+			self::draw_pill( $canvas, (int) ( ( $w - $m['w'] ) / 2 ), $y, $pt, 'jakarta', 20, $resolve( $d['top_pill_bg'] ), $d['top_pill_color'], 28, 10 );
+			$y += $m['h'] + 94;
+		} else {
+			$y += 50;
+		}
+
+		// Main editorial headline
+		$title_end = self::draw_wrapped_centered_text( $canvas, $title, $w / 2, $y, $w - 110, self::font_path( $d['title_font'] ), $d['title_size'], $d['title_color'], 1.06, 3 );
+		$y = $title_end + 58;
+
+		// Script subtitle hook
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			self::draw_centered_text( $canvas, self::strip_unsupported_chars( $d['subtitle_text'] ), $w / 2, $y, self::font_path( $d['subtitle_font'] ), 48, $resolve( $d['subtitle_color'] ) );
+			$y += 42;
+		}
+
+		// Reserve footer space for CTA + domain
+		$footer_reserve = ! empty( $d['cta_show'] ) ? 235 : 130;
+		$photo_h = max( 680, $h - $y - $footer_reserve );
+		$photo_w = $w - 76;
+		$photo_x = 38;
+
+		// Crisp thin frame around photo
+		self::fill_rounded_rect_alpha( $canvas, $photo_x + 6, $y + 8, $photo_w, $photo_h, $d['photo_radius'], '#000000', 112 );
+		if ( $photo ) {
+			self::draw_cover_photo_rounded( $canvas, $photo, $photo_x, $y, $photo_w, $photo_h, $d['photo_radius'] );
+		}
+		self::stroke_rounded_rect( $canvas, $photo_x, $y, $photo_w, $photo_h, $d['photo_radius'], $resolve( $d['border_color'] ), 2 );
+
+		// Bottom CTA pill button
+		$cta_y = $y + $photo_h + 44;
+		if ( ! empty( $d['cta_show'] ) && ! empty( $d['cta_text'] ) ) {
+			$ct = strtoupper( self::strip_unsupported_chars( $d['cta_text'] ) );
+			$m  = self::measure_pill( $ct, 'montserrat', 24, 48, 22 );
+			self::draw_pill( $canvas, (int) ( ( $w - $m['w'] ) / 2 ), $cta_y, $ct, 'montserrat', 24, $resolve( $d['cta_bg'] ), $d['cta_color'], 48, 22 );
+			$cta_y += $m['h'] + 52;
+		} else {
+			$cta_y += 44;
+		}
+
+		if ( '' !== $brand ) {
+			self::draw_centered_text( $canvas, strtolower( $brand ), $w / 2, min( $h - 40, $cta_y ), self::font_path( 'jakarta' ), 26, $d['footer_text_color'] );
+		}
+	}
+
+	/**
+	 * Layout 10: Borderless Full-Bleed Photo + Smooth Soft Gradient Overlay
+	 * (Inspired by "Free Seamless Crochet Raglan Sweater" / "Vintage Wedding Dress" / "Daisy Bouquet")
+	 */
+	private static function render_layout_top_soft_overlay( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		if ( $photo ) {
+			self::draw_cover_photo_rounded( $canvas, $photo, 0, 0, $w, $h, $d['photo_radius'] );
+		}
+
+		$top_op = max( 10, (int) $d['overlay_top'] );
+		$bot_op = max( 15, (int) $d['overlay_bottom'] );
+		if ( 'top' === $d['title_position'] ) {
+			self::fill_vertical_gradient_alpha( $canvas, 0, 0, $w, 920, '#000000', self::opacity_to_gd_alpha( max( 52, $top_op ) ), 127 );
+			self::fill_vertical_gradient_alpha( $canvas, 0, $h - 360, $w, 360, '#000000', 127, self::opacity_to_gd_alpha( $bot_op ) );
+			$ty = 185;
+		} else {
+			self::fill_vertical_gradient_alpha( $canvas, 0, 0, $w, 320, '#000000', self::opacity_to_gd_alpha( $top_op ), 127 );
+			self::fill_vertical_gradient_alpha( $canvas, 0, $h - 960, $w, 960, '#000000', 127, self::opacity_to_gd_alpha( max( 58, $bot_op ) ) );
+			$ty = $h - 490;
+		}
+
+		if ( ! empty( $d['top_pill_show'] ) && ! empty( $d['top_pill_text'] ) ) {
+			$pt = strtoupper( self::strip_unsupported_chars( $d['top_pill_text'] ) );
+			$m  = self::measure_pill( $pt, 'jakarta', 20, 28, 11 );
+			self::draw_pill( $canvas, (int) ( ( $w - $m['w'] ) / 2 ), $ty - 105, $pt, 'jakarta', 20, $resolve( $d['top_pill_bg'] ), $d['top_pill_color'], 28, 11 );
+		}
+
+		$shadow = ! empty( $d['title_shadow'] );
+		$end_y = self::draw_wrapped_centered_text_shadow( $canvas, $title, $w / 2, $ty, $w - 110, self::font_path( $d['title_font'] ), $d['title_size'], $d['title_color'], 1.1, 4, $shadow );
+
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			$sub = self::strip_unsupported_chars( $d['subtitle_text'] );
+			$sub_y = $end_y + 66;
+			if ( $shadow ) {
+				self::draw_centered_text( $canvas, $sub, $w / 2 + 2, $sub_y + 3, self::font_path( $d['subtitle_font'] ), 44, '#000000' );
+			}
+			self::draw_centered_text( $canvas, $sub, $w / 2, $sub_y, self::font_path( $d['subtitle_font'] ), 44, $resolve( $d['subtitle_color'] ) );
+		}
+
+		if ( '' !== $brand ) {
+			if ( ! empty( $d['domain_pill_show'] ) ) {
+				self::draw_domain_pill( $canvas, strtolower( $brand ), $w / 2, $h - 108, '#000000', $d['footer_text_color'], 52 );
+			} else {
+				self::draw_centered_text( $canvas, strtolower( $brand ), $w / 2, $h - 68, self::font_path( 'jakarta' ), 26, $d['footer_text_color'] );
+			}
+		}
+	}
+
+	/**
+	 * Layout 11: Full-Bleed Photo + Organic Torn Paper / Paint Brush Card
+	 * (Inspired by "Easy & Tasty German Potato Pancakes" / "Crochet A Succulent")
+	 */
+	private static function render_layout_torn_label_badge( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		if ( $photo ) {
+			self::draw_cover_photo_rounded( $canvas, $photo, 0, 0, $w, $h, $d['photo_radius'] );
+		}
+		if ( $d['overlay_top'] > 0 ) {
+			self::fill_vertical_gradient_alpha( $canvas, 0, 0, $w, 420, '#000000', self::opacity_to_gd_alpha( $d['overlay_top'] ), 127 );
+		}
+		if ( $d['overlay_bottom'] > 0 ) {
+			self::fill_vertical_gradient_alpha( $canvas, 0, $h - 320, $w, 320, '#000000', 127, self::opacity_to_gd_alpha( $d['overlay_bottom'] ) );
+		}
+
+		$card_w = $w - 140;
+		$card_h = ! empty( $d['subtitle_text'] ) ? 430 : 320;
+		$card_x = 75;
+		if ( 'center' === $d['title_position'] ) {
+			$card_y = (int) ( ( $h - $card_h ) / 2 );
+		} elseif ( 'bottom' === $d['title_position'] ) {
+			$card_y = $h - $card_h - 190;
+		} else {
+			$card_y = 110;
+		}
+
+		self::draw_torn_paper_card( $canvas, $card_x, $card_y, $card_w, $card_h, $d['card_bg'], self::pct_to_gd_alpha( $d['band_opacity'] ) );
+
+		$cy = $card_y + 78;
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			self::draw_centered_text( $canvas, self::strip_unsupported_chars( $d['subtitle_text'] ), $w / 2, $cy, self::font_path( $d['subtitle_font'] ), 48, $resolve( $d['subtitle_color'] ) );
+			$cy += 84;
+		} else {
+			$cy += 42;
+		}
+
+		self::draw_wrapped_centered_text( $canvas, $title, $w / 2, $cy, $card_w - 90, self::font_path( $d['title_font'] ), $d['title_size'], $d['title_color'], 1.05, 3 );
+
+		if ( '' !== $brand ) {
+			self::draw_domain_pill( $canvas, strtolower( $brand ), $w / 2, $h - 108, $d['card_bg'], $d['footer_text_color'], 8 );
+		}
+	}
+
+	/**
+	 * Layout 12: Clean Hero Photo + Top/Bottom Headline Band + Circular Dashed Corner Stamp
+	 * (Inspired by "10 Crochet Hooded Cape Free Patterns")
+	 */
+	private static function render_layout_sticker_corner_circle( $canvas, $photo, $d, $title, $brand, $accent, $resolve ) {
+		$w = self::WIDTH;
+		$h = self::HEIGHT;
+		$band_h = ! empty( $d['subtitle_text'] ) ? 410 : 340;
+
+		if ( 'bottom' === $d['title_position'] ) {
+			$photo_y = 0;
+			$photo_h = $h - $band_h;
+			$band_y  = $photo_h;
+		} else {
+			$band_y  = 0;
+			$photo_y = $band_h;
+			$photo_h = $h - $band_h;
+		}
+
+		if ( $photo ) {
+			self::draw_cover_photo_rounded( $canvas, $photo, 0, $photo_y, $w, $photo_h, 0 );
+		}
+
+		$band_hex = $resolve( $d['band_color'] );
+		self::fill_rounded_rect_alpha( $canvas, 0, $band_y, $w, $band_h, 0, $band_hex, self::pct_to_gd_alpha( $d['band_opacity'] ) );
+
+		$ty = $band_y + ( ! empty( $d['subtitle_text'] ) ? 112 : 148 );
+		$end_y = self::draw_wrapped_centered_text( $canvas, $title, $w / 2, $ty, $w - 110, self::font_path( $d['title_font'] ), min( $d['title_size'], 60 ), $d['title_color'], 1.06, 3 );
+
+		if ( ! empty( $d['subtitle_text'] ) ) {
+			$sub_y = min( $band_y + $band_h - 38, $end_y + 56 );
+			self::draw_centered_text( $canvas, self::strip_unsupported_chars( $d['subtitle_text'] ), $w / 2, $sub_y, self::font_path( $d['subtitle_font'] ), 30, $resolve( $d['subtitle_color'] ) );
+		}
+
+		// Circular corner stamp badge ("FREE PATTERN / LINK ON PIN")
+		if ( ! empty( $d['stamp_show'] ) ) {
+			$cx = $w - 190;
+			$cy = ( 'bottom' === $d['title_position'] ) ? ( $photo_y + $photo_h - 190 ) : ( $h - 195 );
+			self::draw_circle_sticker(
+				$canvas,
+				$cx,
+				$cy,
+				142,
+				$d['card_bg'],
+				$resolve( $d['border_color'] ),
+				$accent,
+				strtoupper( self::strip_unsupported_chars( $d['stamp_label'] ?: 'FREE' ) ),
+				strtoupper( self::strip_unsupported_chars( $d['stamp_value'] ?: 'PATTERN' ) ),
+				strtoupper( self::strip_unsupported_chars( $d['sticker_text'] ?: 'LINK ON PIN' ) )
+			);
+		}
+
+		if ( '' !== $brand ) {
+			$bx = ! empty( $d['stamp_show'] ) ? 230 : ( $w / 2 );
+			$by = ( 'bottom' === $d['title_position'] ) ? 76 : ( $h - 76 );
+			self::draw_domain_pill( $canvas, strtolower( $brand ), $bx, $by, '#1E1B18', '#FFFFFF', 40 );
+		}
+	}
+
+	/* ---- Extra GD Quality Helpers ---- */
+
+	private static function pct_to_gd_alpha( $pct ) {
+		$pct = max( 0, min( 100, (int) $pct ) );
+		return (int) round( ( 100 - $pct ) * 1.27 );
+	}
+
+	private static function opacity_to_gd_alpha( $pct ) {
+		return self::pct_to_gd_alpha( $pct );
+	}
+
+	private static function fill_vertical_gradient_alpha( $canvas, $x, $y, $w, $h, $hex, $alpha_top, $alpha_bot ) {
+		if ( $h <= 0 || $w <= 0 ) {
+			return;
+		}
+		list( $cr, $cg, $cb ) = self::hex_to_rgb( $hex );
+		$steps = max( 1, (int) $h );
+		imagealphablending( $canvas, true );
+		for ( $i = 0; $i < $steps; $i++ ) {
+			$t = ( $steps > 1 ) ? ( $i / ( $steps - 1 ) ) : 0;
+			$a = (int) max( 0, min( 127, round( $alpha_top + ( $alpha_bot - $alpha_top ) * $t ) ) );
+			if ( $a >= 127 ) {
+				continue;
+			}
+			$col = imagecolorallocatealpha( $canvas, $cr, $cg, $cb, $a );
+			imageline( $canvas, (int) $x, (int) ( $y + $i ), (int) ( $x + $w - 1 ), (int) ( $y + $i ), $col );
+		}
+	}
+
+	private static function draw_cover_photo_zoomed( $canvas, $photo, $dx, $dy, $dw, $dh, $zoom = 1.35, $focus_y = 0.55 ) {
+		$sw = imagesx( $photo );
+		$sh = imagesy( $photo );
+		if ( $sw <= 0 || $sh <= 0 || $dw <= 0 || $dh <= 0 ) {
+			return;
+		}
+		$zoom = max( 1.0, min( 2.2, (float) $zoom ) );
+		$target_ratio = $dw / $dh;
+		$src_ratio    = $sw / $sh;
+		if ( $src_ratio > $target_ratio ) {
+			$crop_h = $sh / $zoom;
+			$crop_w = $crop_h * $target_ratio;
+		} else {
+			$crop_w = $sw / $zoom;
+			$crop_h = $crop_w / $target_ratio;
+		}
+		$crop_w = (int) max( 10, min( $sw, round( $crop_w ) ) );
+		$crop_h = (int) max( 10, min( $sh, round( $crop_h ) ) );
+		$sx = (int) max( 0, min( $sw - $crop_w, round( ( $sw - $crop_w ) / 2 ) ) );
+		$sy = (int) max( 0, min( $sh - $crop_h, round( ( $sh - $crop_h ) * $focus_y ) ) );
+		imagecopyresampled( $canvas, $photo, (int) $dx, (int) $dy, $sx, $sy, (int) $dw, (int) $dh, $crop_w, $crop_h );
+	}
+
+	private static function draw_domain_pill( $canvas, $text, $cx, $cy, $bg_hex, $fg_hex, $alpha = 20 ) {
+		$font_file = self::font_path( 'jakarta' );
+		$size = 24;
+		$m = self::measure_pill( $text, 'jakarta', $size, 32, 13 );
+		$x = (int) ( $cx - $m['w'] / 2 );
+		$y = (int) ( $cy - $m['h'] / 2 );
+		self::fill_rounded_rect_alpha( $canvas, $x, $y, $m['w'], $m['h'], (int) ( $m['h'] / 2 ), $bg_hex, $alpha );
+		imagettftext( $canvas, $size, 0, $x + 32, (int) round( $y + 13 + $m['th'] - 2 ), self::alloc_hex( $canvas, $fg_hex ), $font_file, $text );
+	}
+
+	private static function draw_torn_paper_card( $canvas, $x, $y, $w, $h, $hex, $alpha = 4 ) {
+		$pts = array();
+		$seed = 13;
+		$step = 28;
+		// Top jagged edge
+		for ( $px = 0; $px <= $w; $px += $step ) {
+			$jitter = ( ( ( $px * 7 + $seed ) % 15 ) - 7 );
+			$pts[] = (int) ( $x + $px );
+			$pts[] = (int) ( $y + $jitter );
+		}
+		// Right jagged edge
+		for ( $py = $step; $py <= $h; $py += $step ) {
+			$jitter = ( ( ( $py * 11 + $seed ) % 13 ) - 6 );
+			$pts[] = (int) ( $x + $w + $jitter );
+			$pts[] = (int) ( $y + $py );
+		}
+		// Bottom jagged edge
+		for ( $px = $w - $step; $px >= 0; $px -= $step ) {
+			$jitter = ( ( ( $px * 13 + $seed ) % 17 ) - 8 );
+			$pts[] = (int) ( $x + $px );
+			$pts[] = (int) ( $y + $h + $jitter );
+		}
+		// Left jagged edge
+		for ( $py = $h - $step; $py >= $step; $py -= $step ) {
+			$jitter = ( ( ( $py * 9 + $seed ) % 13 ) - 6 );
+			$pts[] = (int) ( $x + $jitter );
+			$pts[] = (int) ( $y + $py );
+		}
+		// Soft drop shadow polygon
+		$shadow_pts = array();
+		for ( $i = 0; $i < count( $pts ); $i += 2 ) {
+			$shadow_pts[] = $pts[ $i ] + 6;
+			$shadow_pts[] = $pts[ $i + 1 ] + 10;
+		}
+		list( $sr, $sg, $sb ) = array( 0, 0, 0 );
+		$sh_col = imagecolorallocatealpha( $canvas, $sr, $sg, $sb, 102 );
+		imagealphablending( $canvas, true );
+		imagefilledpolygon( $canvas, $shadow_pts, $sh_col );
+
+		list( $cr, $cg, $cb ) = self::hex_to_rgb( $hex );
+		$col = imagecolorallocatealpha( $canvas, $cr, $cg, $cb, $alpha );
+		imagefilledpolygon( $canvas, $pts, $col );
+	}
+
+	private static function draw_circle_sticker( $canvas, $cx, $cy, $r, $bg_hex, $ring_hex, $accent_hex, $line1, $line2, $line3 ) {
+		// Soft drop shadow
+		list( $sr, $sg, $sb ) = array( 0, 0, 0 );
+		$sh = imagecolorallocatealpha( $canvas, $sr, $sg, $sb, 104 );
+		imagealphablending( $canvas, true );
+		imagefilledellipse( $canvas, (int) ( $cx + 5 ), (int) ( $cy + 8 ), $r * 2 + 4, $r * 2 + 4, $sh );
+
+		// Solid sticker circle
+		imagefilledellipse( $canvas, (int) $cx, (int) $cy, $r * 2, $r * 2, self::alloc_hex( $canvas, $bg_hex ) );
+
+		// Dashed inner circle ring
+		$ring_col = self::alloc_hex( $canvas, $ring_hex );
+		$inner_r  = $r - 14;
+		for ( $deg = 0; $deg < 360; $deg += 12 ) {
+			imagearc( $canvas, (int) $cx, (int) $cy, $inner_r * 2, $inner_r * 2, $deg, $deg + 6, $ring_col );
+			imagearc( $canvas, (int) $cx, (int) $cy, $inner_r * 2 - 2, $inner_r * 2 - 2, $deg, $deg + 6, $ring_col );
+		}
+
+		// Stacked crisp typography
+		self::draw_centered_text( $canvas, $line1, $cx, $cy - 34, self::font_path( 'montserrat' ), 26, $ring_hex );
+		self::draw_centered_text( $canvas, $line2, $cx, $cy + 6, self::font_path( 'montserrat' ), 28, $ring_hex );
+		// Small divider bar
+		self::fill_rounded_rect_alpha( $canvas, $cx - 56, $cy + 20, 112, 3, 2, $accent_hex, 0 );
+		self::draw_centered_text( $canvas, $line3, $cx, $cy + 58, self::font_path( 'jakarta' ), 22, $accent_hex );
+	}
+
+	private static function draw_wrapped_centered_text_shadow( $canvas, $text, $cx, $start_y, $max_width, $font_file, $size, $hex, $line_height = 1.12, $max_lines = 4, $with_shadow = true ) {
+		if ( '' === trim( $text ) ) {
+			return $start_y;
+		}
+		$words = preg_split( '/\s+/', trim( $text ) );
+		while ( $size > 38 ) {
+			$lines = self::wrap_lines( $words, $font_file, $size, $max_width );
+			if ( count( $lines ) <= $max_lines ) {
+				break;
+			}
+			$size -= 4;
+		}
+		$lines = array_slice( self::wrap_lines( $words, $font_file, $size, $max_width ), 0, $max_lines );
+		$step  = (int) round( $size * $line_height * 1.25 );
+		$y     = $start_y;
+		foreach ( $lines as $line ) {
+			if ( $with_shadow ) {
+				$sh_col = imagecolorallocatealpha( $canvas, 0, 0, 0, 92 );
+				$bbox   = imagettfbbox( $size, 0, $font_file, $line );
+				$tw     = $bbox[2] - $bbox[0];
+				$tx     = (int) round( $cx - ( $tw / 2 ) - $bbox[0] );
+				imagettftext( $canvas, $size, 0, $tx + 2, (int) round( $y ) + 3, $sh_col, $font_file, $line );
+				imagettftext( $canvas, $size, 0, $tx + 4, (int) round( $y ) + 6, imagecolorallocatealpha( $canvas, 0, 0, 0, 108 ), $font_file, $line );
+			}
+			self::draw_centered_text( $canvas, $line, $cx, $y, $font_file, $size, $hex );
+			$y += $step;
+		}
+		return $y - $step + (int) round( $size * 0.25 );
+	}
+
 	private static function load_source_image( $source ) {
 		if ( empty( $source ) ) {
 			return null;
 		}
 		$bytes = '';
-		if ( file_exists( $source ) ) {
-			$bytes = @file_get_contents( $source );
+		$upload_dir   = wp_upload_dir();
+		$allowed_dirs = array_filter( array( realpath( $upload_dir['basedir'] ?? '' ), realpath( get_template_directory() ) ) );
+		$real_source  = realpath( $source );
+		$is_safe_file = false;
+		if ( $real_source && is_file( $real_source ) ) {
+			foreach ( $allowed_dirs as $base_dir ) {
+				if ( 0 === strpos( $real_source, rtrim( $base_dir, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR ) ) {
+					$is_safe_file = true;
+					break;
+				}
+			}
+		}
+		if ( $is_safe_file ) {
+			$bytes = @file_get_contents( $real_source );
 		} else {
 			// Check if URL maps directly to local wp-content/uploads path (zero HTTP roundtrip!)
-			$upload_dir = wp_upload_dir();
 			if ( ! empty( $upload_dir['baseurl'] ) && 0 === strpos( $source, $upload_dir['baseurl'] ) ) {
-				$local_path = str_replace( $upload_dir['baseurl'], $upload_dir['basedir'], $source );
-				if ( file_exists( $local_path ) ) {
+				$local_path = realpath( str_replace( $upload_dir['baseurl'], $upload_dir['basedir'], $source ) );
+				$base_up    = realpath( $upload_dir['basedir'] );
+				if ( $local_path && $base_up && is_file( $local_path ) && 0 === strpos( $local_path, rtrim( $base_up, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR ) ) {
 					$bytes = @file_get_contents( $local_path );
 				}
 			}
 			if ( empty( $bytes ) ) {
-				$res = wp_remote_get( $source, array( 'timeout' => 15, 'sslverify' => false ) );
-				if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
-					$bytes = wp_remote_retrieve_body( $res );
+				$parsed = wp_parse_url( $source );
+				$scheme = strtolower( $parsed['scheme'] ?? '' );
+				if ( in_array( $scheme, array( 'http', 'https' ), true ) && function_exists( 'wp_http_validate_url' ) && wp_http_validate_url( $source ) ) {
+					$res = wp_safe_remote_get( $source, array( 'timeout' => 15, 'sslverify' => true ) );
+					if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
+						$bytes = wp_remote_retrieve_body( $res );
+					}
 				}
 			}
 		}

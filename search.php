@@ -65,7 +65,7 @@ get_header(); ?>
 
 		<?php else : ?>
 			<div style="text-align: center; padding: 50px 20px;">
-				<h3 style="margin-bottom: 16px;"><?php echo esc_html( ysf_t( 'no_results', 'Keine Rezepte gefunden' ) ); ?></h3>
+				<h3 style="margin-bottom: 16px;"><?php echo esc_html( ysf_t( 'no_results', 'No patterns found' ) ); ?></h3>
 				<p style="color: var(--clr-text-muted); margin-bottom: 24px;">Versuche es mit einem anderen Suchbegriff.</p>
 				<div style="max-width: 400px; margin: 0 auto;">
 					<?php get_search_form(); ?>

@@ -72,73 +72,83 @@ class YSF_Local_Avatars {
 
 		// Handle Form Submission
 		if ( isset( $_POST['ysf_profile_submitted'] ) && check_admin_referer( 'ysf_save_profile_action', 'ysf_profile_nonce' ) ) {
-			// 1. Avatar
+			$can_manage_site = current_user_can( 'manage_options' );
+
+			// 1. Avatar (own user meta for all logged-in users; global welcome image only for admins)
 			$avatar_id = isset( $_POST['ysf_user_avatar'] ) ? absint( $_POST['ysf_user_avatar'] ) : 0;
-			if ( $avatar_id > 0 ) {
+			if ( $avatar_id > 0 && wp_attachment_is_image( $avatar_id ) ) {
 				update_user_meta( $user_id, 'ysf_user_avatar', $avatar_id );
-				$avatar_url = wp_get_attachment_image_url( $avatar_id, 'full' );
-				if ( $avatar_url ) {
-					set_theme_mod( 'ysf_welcome_img', $avatar_url );
+				if ( $can_manage_site ) {
+					$avatar_url = wp_get_attachment_image_url( $avatar_id, 'full' );
+					if ( $avatar_url ) {
+						set_theme_mod( 'ysf_welcome_img', $avatar_url );
+					}
 				}
-			} else {
+			} elseif ( 0 === $avatar_id ) {
 				delete_user_meta( $user_id, 'ysf_user_avatar' );
 			}
 
-			// 2. Display Name & Bio (Unified across Homepage, Articles, Sidebar & Pages)
+			// 2. Display Name & Bio (own user profile always; site-wide identity only for admins)
 			$prev_owner   = trim( (string) get_option( 'ysf_pages_owner_name', '' ) );
 			$display_name = isset( $_POST['display_name'] ) ? sanitize_text_field( wp_unslash( $_POST['display_name'] ) ) : '';
-			$pages_owner  = isset( $_POST['ysf_pages_owner_name'] ) ? sanitize_text_field( wp_unslash( $_POST['ysf_pages_owner_name'] ) ) : '';
+			$pages_owner  = ( $can_manage_site && isset( $_POST['ysf_pages_owner_name'] ) ) ? sanitize_text_field( wp_unslash( $_POST['ysf_pages_owner_name'] ) ) : '';
 			$bio          = isset( $_POST['description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['description'] ) ) : '';
 
 			$resolved_name = $display_name;
-			if ( '' !== $pages_owner && $pages_owner !== $prev_owner ) {
-				$resolved_name = $pages_owner;
-			} elseif ( '' === $resolved_name && '' !== $pages_owner ) {
-				$resolved_name = $pages_owner;
+			if ( $can_manage_site ) {
+				if ( '' !== $pages_owner && $pages_owner !== $prev_owner ) {
+					$resolved_name = $pages_owner;
+				} elseif ( '' === $resolved_name && '' !== $pages_owner ) {
+					$resolved_name = $pages_owner;
+				}
 			}
 
 			$user_data = array( 'ID' => $user_id );
 			if ( '' !== $resolved_name ) {
 				$user_data['display_name'] = $resolved_name;
-				set_theme_mod( 'ysf_author_name', $resolved_name );
-				update_option( 'ysf_pages_owner_name', $resolved_name );
+				if ( $can_manage_site ) {
+					set_theme_mod( 'ysf_author_name', $resolved_name );
+					update_option( 'ysf_pages_owner_name', $resolved_name );
+				}
 			}
 			$user_data['description'] = $bio;
 			wp_update_user( $user_data );
 
-			// 3. Theme Mods (Author Role & Bio)
-			if ( isset( $_POST['ysf_author_role'] ) ) {
-				set_theme_mod( 'ysf_author_role', sanitize_text_field( wp_unslash( $_POST['ysf_author_role'] ) ) );
-			}
-			if ( isset( $_POST['ysf_author_bio'] ) ) {
-				$posted_bio = sanitize_textarea_field( wp_unslash( $_POST['ysf_author_bio'] ) );
-				set_theme_mod( 'ysf_author_bio', $posted_bio );
-				if ( ! empty( $posted_bio ) && empty( get_theme_mod( 'ysf_welcome_p1' ) ) ) {
-					set_theme_mod( 'ysf_welcome_p1', $posted_bio );
+			$pages_msg = '';
+			if ( $can_manage_site ) {
+				// 3. Theme Mods (Author Role & Bio)
+				if ( isset( $_POST['ysf_author_role'] ) ) {
+					set_theme_mod( 'ysf_author_role', sanitize_text_field( wp_unslash( $_POST['ysf_author_role'] ) ) );
+				}
+				if ( isset( $_POST['ysf_author_bio'] ) ) {
+					$posted_bio = sanitize_textarea_field( wp_unslash( $_POST['ysf_author_bio'] ) );
+					set_theme_mod( 'ysf_author_bio', $posted_bio );
+					if ( ! empty( $posted_bio ) && empty( get_theme_mod( 'ysf_welcome_p1' ) ) ) {
+						set_theme_mod( 'ysf_welcome_p1', $posted_bio );
+					}
+				}
+
+				// 4. Pages Identity Box (Email & Website Name) & Selectable General Pages
+				if ( isset( $_POST['ysf_pages_contact_email'] ) ) {
+					update_option( 'ysf_pages_contact_email', sanitize_email( wp_unslash( $_POST['ysf_pages_contact_email'] ) ) );
+				}
+				if ( isset( $_POST['ysf_pages_site_name'] ) ) {
+					update_option( 'ysf_pages_site_name', sanitize_text_field( wp_unslash( $_POST['ysf_pages_site_name'] ) ) );
+				}
+
+				if ( function_exists( 'ysf_sync_selected_pages' ) ) {
+					$posted_pages = isset( $_POST['ysf_selected_pages'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['ysf_selected_pages'] ) ) : array();
+					$overwrite    = ! empty( $_POST['ysf_overwrite_pages'] );
+					$sync_result  = ysf_sync_selected_pages( $posted_pages, $overwrite );
+					$pages_msg    = sprintf(
+						' Selected pages active (%d created, %d synced).',
+						(int) $sync_result['created'],
+						(int) $sync_result['updated']
+					);
 				}
 			}
 
-			// 4. Pages Identity Box (Email & Website Name) & Selectable General Pages
-			if ( isset( $_POST['ysf_pages_contact_email'] ) ) {
-				update_option( 'ysf_pages_contact_email', sanitize_email( wp_unslash( $_POST['ysf_pages_contact_email'] ) ) );
-			}
-			if ( isset( $_POST['ysf_pages_site_name'] ) ) {
-				update_option( 'ysf_pages_site_name', sanitize_text_field( wp_unslash( $_POST['ysf_pages_site_name'] ) ) );
-			}
-
-			$pages_msg = '';
-			if ( function_exists( 'ysf_sync_selected_pages' ) ) {
-				$posted_pages = isset( $_POST['ysf_selected_pages'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['ysf_selected_pages'] ) ) : array();
-				$overwrite    = ! empty( $_POST['ysf_overwrite_pages'] );
-				$sync_result  = ysf_sync_selected_pages( $posted_pages, $overwrite );
-				$pages_msg    = sprintf(
-					' Selected pages active (%d created, %d synced).',
-					(int) $sync_result['created'],
-					(int) $sync_result['updated']
-				);
-			}
-
-			$notice = '<div class="notice notice-success is-dismissible" style="border-left-color:#22c55e;"><p><strong>' . esc_html__( 'Profile, Author Identity & Pages updated successfully!', 'ysf-blog' ) . esc_html( $pages_msg ) . '</strong></p></div>';
+			$notice = '<div class="notice notice-success is-dismissible" style="border-left-color:#22c55e;"><p><strong>' . esc_html( $can_manage_site ? __( 'Profile, Author Identity & Pages updated successfully!', 'ysf-blog' ) : __( 'Profile updated successfully!', 'ysf-blog' ) ) . esc_html( $pages_msg ) . '</strong></p></div>';
 		}
 
 		$avatar_id     = get_user_meta( $user_id, 'ysf_user_avatar', true );

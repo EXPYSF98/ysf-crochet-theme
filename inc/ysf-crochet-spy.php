@@ -586,15 +586,39 @@ HTML;
 		) );
 	}
 
+	private function is_safe_remote_url( $url ) {
+		$url = trim( (string) $url );
+		if ( empty( $url ) || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
+			return false;
+		}
+		$parsed = wp_parse_url( $url );
+		$scheme = strtolower( $parsed['scheme'] ?? '' );
+		$host   = strtolower( $parsed['host'] ?? '' );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) || empty( $host ) ) {
+			return false;
+		}
+		if ( in_array( $host, array( 'localhost', '127.0.0.1', '::1', '0.0.0.0', '169.254.169.254' ), true ) || preg_match( '/\.(local|internal|localhost)$/', $host ) ) {
+			return false;
+		}
+		if ( function_exists( 'wp_http_validate_url' ) && ! wp_http_validate_url( $url ) ) {
+			return false;
+		}
+		$ip = filter_var( $host, FILTER_VALIDATE_IP ) ? $host : gethostbyname( $host );
+		if ( filter_var( $ip, FILTER_VALIDATE_IP ) && ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			return false;
+		}
+		return true;
+	}
+
 	public function ajax_single_url() {
 		check_ajax_referer( 'ysf_crochet_nonce', 'nonce' );
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( 'Permission denied.' );
 		}
 
-		$url = isset( $_POST['url'] ) ? trim( $_POST['url'] ) : '';
-		if ( empty( $url ) || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
-			wp_send_json_error( 'Invalid URL provided.' );
+		$url = isset( $_POST['url'] ) ? trim( wp_unslash( $_POST['url'] ) ) : '';
+		if ( ! $this->is_safe_remote_url( $url ) ) {
+			wp_send_json_error( 'Invalid or disallowed URL provided.' );
 		}
 
 		global $wpdb;
@@ -746,9 +770,12 @@ HTML;
 			wp_send_json_error( 'Invalid PNG image payload.' );
 		}
 
-		$bytes = base64_decode( $m[1] );
-		if ( empty( $bytes ) || strlen( $bytes ) < 1000 ) {
-			wp_send_json_error( 'Decoded PNG image is empty or corrupted.' );
+		$bytes = base64_decode( $m[1], true );
+		if ( empty( $bytes ) || strlen( $bytes ) < 1000 || strlen( $bytes ) > 8 * 1024 * 1024 ) {
+			wp_send_json_error( 'Decoded PNG image is invalid or exceeds 8 MB limit.' );
+		}
+		if ( 0 !== strpos( $bytes, "\x89PNG\r\n\x1a\n" ) ) {
+			wp_send_json_error( 'Uploaded payload is not a valid PNG file.' );
 		}
 
 		$pin_url = $this->save_pin_png_bytes( $bytes, $title_design, $post_title );
@@ -1240,9 +1267,12 @@ HTML;
 	   COMPETITOR SCRAPER & CLEANER ENGINE
 	================================================================ */
 	public function scrape_recipe_source( $url ) {
-		$response = wp_remote_get( $url, array(
+		if ( ! $this->is_safe_remote_url( $url ) ) {
+			return new WP_Error( 'invalid_url', 'Disallowed or unsafe source URL.' );
+		}
+		$response = wp_safe_remote_get( $url, array(
 			'timeout'    => 30,
-			'sslverify'  => false,
+			'sslverify'  => true,
 			'user-agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
 			'headers'    => array(
 				'Accept'          => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
@@ -1867,7 +1897,7 @@ HTML;
 	   CREATE YSF RECIPE CARD FROM SCHEMA.ORG
 	================================================================ */
 	private function create_ysf_recipe_from_schema( $schema, $attach_id = 0 ) {
-		$title = $schema['name'] ?? 'Rezept';
+		$title = $schema['name'] ?? 'Crochet Pattern';
 
 		$id = wp_insert_post( array(
 			'post_type'   => 'ysf_recipe',
@@ -2037,9 +2067,12 @@ HTML;
 		if ( is_wp_error( $tmp ) ) {
 			$parsed  = wp_parse_url( $img_url );
 			$referer = ( ! empty( $parsed['scheme'] ) && ! empty( $parsed['host'] ) ) ? ( $parsed['scheme'] . '://' . $parsed['host'] . '/' ) : '';
-			$res     = wp_remote_get( $img_url, array(
+			if ( ! $this->is_safe_remote_url( $img_url ) ) {
+				return false;
+			}
+			$res     = wp_safe_remote_get( $img_url, array(
 				'timeout'    => 20,
-				'sslverify'  => false,
+				'sslverify'  => true,
 				'user-agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 				'headers'    => array(
 					'Accept'  => 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8',
@@ -2177,13 +2210,20 @@ HTML;
 		$available_fonts = YSF_Pin_Native_Renderer::get_available_fonts();
 		$default_domain = $this->get_default_site_domain();
 
-		// Find a real craft photo from recent posts/media for instant Visual Studio preview
+		// Pick a clean text-free crochet photo for Visual Studio preview
 		$sample_preview_image = 'https://images.unsplash.com/photo-1584992236310-6edddc08acff?auto=format&fit=crop&w=1000&q=80';
-		$latest_posts = get_posts( array( 'numberposts' => 3, 'post_status' => 'publish', 'meta_key' => '_thumbnail_id' ) );
-		if ( ! empty( $latest_posts ) ) {
-			$thumb_url = get_the_post_thumbnail_url( $latest_posts[0]->ID, 'large' );
-			if ( $thumb_url ) {
-				$sample_preview_image = $thumb_url;
+		$upload_dir = wp_upload_dir();
+		$clean_rel  = '/2026/09/lavender-dream-mermaid-plush-free-crochet-pattern.jpg';
+		if ( ! empty( $upload_dir['basedir'] ) && file_exists( $upload_dir['basedir'] . $clean_rel ) ) {
+			$sample_preview_image = $upload_dir['baseurl'] . $clean_rel;
+		} else {
+			$latest_posts = get_posts( array( 'numberposts' => 5, 'post_status' => 'publish', 'meta_key' => '_thumbnail_id' ) );
+			foreach ( $latest_posts as $lp ) {
+				$thumb_url = get_the_post_thumbnail_url( $lp->ID, 'large' );
+				if ( $thumb_url ) {
+					$sample_preview_image = $thumb_url;
+					break;
+				}
 			}
 		}
 
@@ -2222,172 +2262,178 @@ HTML;
 		?>
 		<div class="wrap ysf-spy-wrap">
 			<style>
-				.ysf-spy-wrap { max-width: 1250px; margin: 20px auto; font-family: 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif; }
-				.ysf-spy-header { background: linear-gradient(135deg, #1e293b, #0f172a); color: #fff; padding: 25px 30px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); display: flex; justify-content: space-between; align-items: center; }
-				.ysf-spy-header h1 { color: #fff; margin: 0 0 5px 0; font-size: 26px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-				.ysf-spy-header p { margin: 0; color: #94a3b8; font-size: 14px; }
-				
-				@keyframes ysfPulse {
-					0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-					70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-					100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-				}
-				.ysf-pulse-dot {
-					animation: ysfPulse 2s infinite;
-				}
+				.ysf-spy-wrap { max-width: 1420px; margin: 18px 18px 40px 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a; }
+				.ysf-spy-wrap * { box-sizing: border-box; }
+				@keyframes ysfPulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow: 0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+				.ysf-pulse-dot { animation: ysfPulse 2s infinite; }
 
-				.ysf-stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 25px; }
-				.ysf-stat-card { background: #fff; padding: 20px; border-radius: 10px; border: 1px solid #e2e8f0; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.03); }
-				.ysf-stat-card h3 { margin: 0 0 8px 0; font-size: 13px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
-				.ysf-stat-card .ysf-stat-num { font-size: 32px; font-weight: 700; color: #0f172a; line-height: 1; }
-				.ysf-stat-card.pending .ysf-stat-num { color: #f59e0b; }
-				.ysf-stat-card.completed .ysf-stat-num { color: #10b981; }
-				.ysf-stat-card.failed .ysf-stat-num { color: #ef4444; }
+				/* Unified Top Bar */
+				.ysf-topbar { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 22px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.04); }
+				.ysf-topbar-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+				.ysf-brand-badge { width: 42px; height: 42px; border-radius: 11px; background: linear-gradient(135deg, #e60023, #b8001b); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 3px 10px rgba(230,0,35,.22); }
+				.ysf-topbar h1 { margin: 0; font-size: 19px; font-weight: 800; color: #0f172a; letter-spacing: -0.01em; line-height: 1.2; }
+				.ysf-topbar-sub { font-size: 12px; color: #64748b; margin-top: 2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+				.ysf-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+				.ysf-status-pill.is-on { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+				.ysf-status-pill.is-off { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+				.ysf-topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-				.ysf-tabs-nav { display: flex; gap: 8px; border-bottom: 2px solid #e2e8f0; margin-bottom: 25px; }
-				.ysf-tab-btn { background: none; border: none; padding: 12px 20px; font-size: 14px; font-weight: 700; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
-				.ysf-tab-btn:hover { color: #1e293b; }
-				.ysf-tab-btn.active { color: #2563eb; border-bottom-color: #2563eb; }
+				/* Compact Stats Row */
+				.ysf-stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+				.ysf-stat-card { background: #fff; padding: 14px 18px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 2px rgba(15,23,42,.03); }
+				.ysf-stat-card h3 { margin: 0; font-size: 11.5px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+				.ysf-stat-card .ysf-stat-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+				.ysf-stat-card .ysf-stat-num { font-size: 28px; font-weight: 800; color: #0f172a; line-height: 1; letter-spacing: -0.02em; }
+				.ysf-stat-card.is-ready { border-left: 4px solid #10b981; }
+				.ysf-stat-card.is-ready .ysf-stat-num { color: #059669; }
+				.ysf-stat-card.is-done { border-left: 4px solid #2563eb; }
+				.ysf-stat-card.is-done .ysf-stat-num { color: #2563eb; }
+				.ysf-stat-card.pending { border-left: 4px solid #f59e0b; }
+				.ysf-stat-card.pending .ysf-stat-num { color: #d97706; }
 
-				.ysf-tab-pane { display: none; background: #fff; padding: 25px; border-radius: 10px; border: 1px solid #e2e8f0; }
+				/* Pill Step Tabs */
+				.ysf-tabs-nav { display: flex; gap: 6px; background: #f1f5f9; padding: 5px; border-radius: 12px; margin-bottom: 16px; border: 1px solid #e2e8f0; flex-wrap: wrap; }
+				.ysf-tab-btn { background: transparent; border: none; padding: 9px 16px; font-size: 13px; font-weight: 700; color: #475569; cursor: pointer; border-radius: 8px; transition: all .15s ease; display: inline-flex; align-items: center; gap: 7px; }
+				.ysf-tab-btn:hover { color: #0f172a; background: rgba(255,255,255,.55); }
+				.ysf-tab-btn.active { color: #0f172a; background: #ffffff; box-shadow: 0 1px 4px rgba(15,23,42,.09); }
+				.ysf-step-num { width: 20px; height: 20px; border-radius: 50%; background: #cbd5e1; color: #334155; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+				.ysf-tab-btn.active .ysf-step-num { background: #0f172a; color: #fff; }
+
+				/* Panes & Controls */
+				.ysf-tab-pane { display: none; background: #fff; padding: 20px; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(15,23,42,.03); }
 				.ysf-tab-pane.active { display: block; }
-
-				.ysf-drop-zone { border: 2px dashed #cbd5e1; padding: 40px; text-align: center; border-radius: 10px; background: #f8fafc; cursor: pointer; transition: border-color 0.2s; }
-				.ysf-drop-zone:hover { border-color: #3b82f6; background: #f1f5f9; }
-				.ysf-btn { background: #2563eb; color: #fff; border: none; padding: 10px 20px; font-size: 14px; font-weight: 600; border-radius: 6px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+				.ysf-drop-zone { border: 2px dashed #cbd5e1; padding: 36px; text-align: center; border-radius: 12px; background: #f8fafc; cursor: pointer; transition: border-color .2s; }
+				.ysf-drop-zone:hover { border-color: #2563eb; background: #eff6ff; }
+				.ysf-btn { background: #2563eb; color: #fff; border: 1px solid transparent; padding: 8px 15px; font-size: 12.5px; font-weight: 700; border-radius: 8px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all .15s; line-height: 1.3; }
 				.ysf-btn:hover { background: #1d4ed8; color: #fff; }
-				.ysf-btn-secondary { background: #e2e8f0; color: #1e293b; }
-				.ysf-btn-secondary:hover { background: #cbd5e1; color: #0f172a; }
-				.ysf-btn-danger { background: #ef4444; color: #fff; }
-				.ysf-btn-danger:hover { background: #dc2626; color: #fff; }
+				.ysf-btn .dashicons { font-size: 16px; width: 16px; height: 16px; line-height: 16px; }
+				.ysf-btn-secondary { background: #f8fafc; color: #1e293b; border-color: #cbd5e1; }
+				.ysf-btn-secondary:hover { background: #e2e8f0; color: #0f172a; }
+				.ysf-btn-danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+				.ysf-btn-danger:hover { background: #ef4444; color: #fff; border-color: #ef4444; }
+				.ysf-btn-green { background: #10b981; color: #fff; }
+				.ysf-btn-green:hover { background: #059669; color: #fff; }
 
-				.ysf-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-				.ysf-table th, .ysf-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
-				.ysf-table th { background: #f8fafc; font-weight: 600; color: #475569; }
-				.ysf-badge { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+				.ysf-table { width: 100%; border-collapse: collapse; margin-top: 0; }
+				.ysf-table th, .ysf-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+				.ysf-table th { background: #f8fafc; font-weight: 700; color: #475569; font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
+				.ysf-badge { padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
 				.ysf-badge.pending { background: #fef3c7; color: #b45309; }
 				.ysf-badge.processing { background: #e0e7ff; color: #4338ca; }
 				.ysf-badge.completed { background: #d1fae5; color: #065f46; }
 				.ysf-badge.failed { background: #fee2e2; color: #991b1b; }
+				.ysf-form-group { margin-bottom: 18px; }
+				.ysf-form-group label { display: block; font-weight: 700; margin-bottom: 6px; color: #1e293b; font-size: 13px; }
+				.ysf-form-group input[type="text"], .ysf-form-group select, .ysf-form-group textarea { width: 100%; max-width: 650px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; }
 
-				.ysf-form-group { margin-bottom: 20px; }
-				.ysf-form-group label { display: block; font-weight: 600; margin-bottom: 6px; color: #1e293b; font-size: 14px; }
-				.ysf-form-group input[type="text"], .ysf-form-group select, .ysf-form-group textarea { width: 100%; max-width: 650px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
-				.ysf-code-editor { font-family: monospace; font-size: 13px; background: #0f172a; color: #e2e8f0; padding: 15px; border-radius: 8px; width: 100%; height: 380px; box-sizing: border-box; }
+				/* Studio Redesign */
+				.ysf-preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; margin-top: 10px; }
+				.ysf-preset-card { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 10px; border: 1.5px solid #e2e8f0; background: #fff; cursor: pointer; text-align: left; transition: all .15s; font-size: 12px; font-weight: 700; color: #1e293b; line-height: 1.25; }
+				.ysf-preset-card:hover { border-color: #94a3b8; background: #f8fafc; transform: translateY(-1px); }
+				.ysf-preset-card.is-selected { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+				.ysf-swatch-pair { display: flex; flex-shrink: 0; border-radius: 6px; overflow: hidden; border: 1px solid rgba(15,23,42,.15); width: 28px; height: 28px; }
+				.ysf-swatch-pair span { flex: 1; display: block; }
+
+				.ysf-studio-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 380px); gap: 20px; align-items: start; }
+				.ysf-acc { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
+				.ysf-acc summary { list-style: none; padding: 13px 16px; font-size: 13.5px; font-weight: 700; color: #0f172a; cursor: pointer; display: flex; align-items: center; justify-content: space-between; background: #f8fafc; user-select: none; }
+				.ysf-acc summary::-webkit-details-marker { display: none; }
+				.ysf-acc summary::after { content: '▸'; color: #64748b; font-size: 12px; transition: transform .15s; }
+				.ysf-acc[open] summary { border-bottom: 1px solid #e2e8f0; background: #fff; }
+				.ysf-acc[open] summary::after { transform: rotate(90deg); }
+				.ysf-acc-body { padding: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+				.ysf-field label { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 5px; }
+				.ysf-field input[type="text"], .ysf-field input[type="number"], .ysf-field select { width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; background: #fff; }
+				.ysf-field input[type="color"] { width: 100%; height: 34px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 7px; cursor: pointer; background: #fff; }
+				.ysf-field-full { grid-column: 1 / -1; }
+				.ysf-check-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+				.ysf-check-row label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 600; color: #1e293b; cursor: pointer; }
+
+				.ysf-preview-sticky { position: sticky; top: 44px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; align-items: center; }
+				.ysf-preview-frame { width: 100%; max-width: 310px; aspect-ratio: 1000 / 2100; border-radius: 14px; overflow: hidden; background: #e2e8f0; border: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: center; position: relative; box-shadow: 0 10px 26px rgba(15,23,42,.1); }
+				.ysf-preview-loading { position: absolute; inset: 0; background: rgba(255,255,255,.78); display: none; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 700; color: #0f172a; backdrop-filter: blur(2px); }
+
+				@media (max-width: 1024px) {
+					.ysf-stat-grid { grid-template-columns: repeat(2, 1fr); }
+					.ysf-studio-grid { grid-template-columns: 1fr; }
+					.ysf-acc-body { grid-template-columns: 1fr; }
+					.ysf-preview-sticky { position: static; }
+				}
 			</style>
 
-			<!-- Header -->
-			<div class="ysf-spy-header" style="background: linear-gradient(135deg, #1e293b, #0f172a); color: #fff; padding: 20px 26px; border-radius: 12px; margin-bottom: 18px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-				<div>
-					<h1 style="color: #fff; margin: 0 0 4px 0; font-size: 24px; font-weight: 700; display: flex; align-items: center; gap: 10px;">
-						<span class="dashicons dashicons-pinterest" style="color: #e60023; font-size: 28px; width: 28px; height: 28px;"></span>
-						Crochet Spy &amp; Pinterest Manager
-					</h1>
-					<p style="margin: 0; color: #94a3b8; font-size: 13px;">Auto-Pilot Crochet Pattern Scraper &bull; Clean Craft Articles &bull; Staggered Pinterest Bulk CSV</p>
-				</div>
-				<div style="display: flex; gap: 10px; align-items: center;">
-					<button class="ysf-btn" id="ysf-btn-process-now" style="background: #2563eb; color: #fff; font-weight: 700; padding: 10px 20px; border-radius: 6px; box-shadow: 0 2px 8px rgba(37,99,235,0.4);">
-						<span class="dashicons dashicons-controls-play"></span> Process Next Queue Item
-					</button>
-				</div>
-			</div>
-
-			<!-- Live Auto-Pilot Status Banner -->
-			<div class="ysf-autopilot-banner" style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 5px solid #2563eb; border-radius: 12px; padding: 18px 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
-				<div style="display: flex; align-items: center; gap: 24px; flex-wrap: wrap;">
+			<!-- Unified Compact Header + Auto-Pilot Bar -->
+			<div class="ysf-topbar">
+				<div class="ysf-topbar-left">
+					<div class="ysf-brand-badge">
+						<span class="dashicons dashicons-pinterest" style="font-size: 22px; width: 22px; height: 22px;"></span>
+					</div>
 					<div>
-						<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+						<h1>Crochet Spy &amp; Pin Studio</h1>
+						<div class="ysf-topbar-sub">
 							<?php if ( $autopilot_active ) : ?>
-								<div style="display: inline-flex; align-items: center; gap: 6px; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 20px;">
-									<span class="ysf-pulse-dot" style="width: 8px; height: 8px; background: #10b981; border-radius: 50%; display: inline-block;"></span>
-									<strong style="color: #065f46; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Auto-Pilot ACTIVE</strong>
-								</div>
+								<span class="ysf-status-pill is-on"><span class="ysf-pulse-dot" style="width:7px;height:7px;background:#10b981;border-radius:50%;display:inline-block;"></span> Running</span>
 							<?php else : ?>
-								<div style="display: inline-flex; align-items: center; gap: 6px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 4px 12px; border-radius: 20px;">
-									<span style="width: 8px; height: 8px; background: #94a3b8; border-radius: 50%; display: inline-block;"></span>
-									<strong style="color: #475569; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Auto-Pilot PAUSED</strong>
-								</div>
+								<span class="ysf-status-pill is-off"><span style="width:7px;height:7px;background:#94a3b8;border-radius:50%;display:inline-block;"></span> Paused</span>
 							<?php endif; ?>
-							<span style="font-size: 14px; font-weight: 700; color: #0f172a;">Competitor Crochet Pattern Scraper &amp; Pin Generator</span>
+							<span>Every <strong><?php echo esc_html( $interval_text ); ?></strong></span>
+							<span>&bull;</span>
+							<span>Next run: <strong id="ysf-countdown-timer" style="color:#2563eb;" data-seconds="<?php echo esc_attr( max( 0, $next_cron_timestamp ? ( $next_cron_timestamp - time() ) : 0 ) ); ?>"><?php
+								if ( ! $autopilot_active ) {
+									echo 'Paused';
+								} elseif ( $next_cron_timestamp ) {
+									$diff = max( 0, $next_cron_timestamp - time() );
+									printf( '%02dm %02ds', floor( $diff / 60 ), $diff % 60 );
+								} else {
+									echo 'Due soon';
+								}
+							?></strong></span>
+							<?php if ( ! empty( $last_processed ) ) : ?>
+								<span>&bull;</span>
+								<span style="color:#059669;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="<?php echo esc_attr( $last_processed->pin_title ?: $last_processed->source_title ); ?>">Last: <?php echo esc_html( $last_processed->pin_title ?: $last_processed->source_title ); ?></span>
+							<?php endif; ?>
 						</div>
-						<div style="color: #64748b; font-size: 12px;">
-							Auto-Pilot scrapes competitor crochet patterns &bull; Generates 1000x2100 Pinterest pins &bull; Ready for 1-click Bulk CSV
-						</div>
-					</div>
-
-					<div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap; border-left: 2px solid #f1f5f9; padding-left: 20px;">
-						<div>
-							<div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700;">Interval</div>
-							<div style="font-size: 13px; font-weight: 700; color: #1e293b;">Every <?php echo esc_html( $interval_text ); ?></div>
-						</div>
-						<div style="border-left: 2px solid #e2e8f0; padding-left: 14px;">
-							<div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700;">Next Auto-Scrape In</div>
-							<div style="font-size: 14px; font-weight: 800; color: #2563eb;">
-								<span id="ysf-countdown-timer" data-seconds="<?php echo esc_attr( max( 0, $next_cron_timestamp ? ($next_cron_timestamp - time()) : 0 ) ); ?>">
-									<?php
-									if ( ! $autopilot_active ) {
-										echo 'Paused';
-									} elseif ( $next_cron_timestamp ) {
-										$diff = max( 0, $next_cron_timestamp - time() );
-										printf( '%02dm %02ds', floor( $diff / 60 ), $diff % 60 );
-									} else {
-										echo 'Due soon';
-									}
-									?>
-								</span>
-							</div>
-						</div>
-						<?php if ( ! empty( $last_processed ) ) : ?>
-						<div style="border-left: 2px solid #e2e8f0; padding-left: 14px;">
-							<div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700;">Last Processed</div>
-							<div style="font-size: 12px; font-weight: 600; color: #059669; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="<?php echo esc_attr( $last_processed->pin_title ?: $last_processed->source_title ); ?>">
-								✓ <?php echo esc_html( $last_processed->pin_title ?: $last_processed->source_title ); ?>
-							</div>
-						</div>
-						<?php endif; ?>
 					</div>
 				</div>
-
-				<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-					<button type="button" class="ysf-btn" id="ysf-quick-toggle-autopilot" style="<?php echo $autopilot_active ? 'background: #dc2626; border-color: #b91c1c;' : 'background: #16a34a; border-color: #15803d;'; ?> font-size: 13px; padding: 9px 18px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: inline-flex; align-items: center; gap: 6px;">
+				<div class="ysf-topbar-actions">
+					<button type="button" class="ysf-btn" id="ysf-quick-toggle-autopilot" style="<?php echo $autopilot_active ? 'background:#dc2626;' : 'background:#16a34a;'; ?>">
 						<?php if ( $autopilot_active ) : ?>
 							<span class="dashicons dashicons-controls-pause"></span> Pause Auto-Pilot
 						<?php else : ?>
-							<span class="dashicons dashicons-controls-play"></span> Start Auto-Pilot (Turn ON)
+							<span class="dashicons dashicons-controls-play"></span> Start Auto-Pilot
 						<?php endif; ?>
 					</button>
-					<button type="button" class="ysf-btn ysf-btn-secondary" onclick="jQuery('button[data-tab=\'tab-settings\']').trigger('click'); setTimeout(function(){ document.getElementById('ysf_autopilot_interval')?.focus(); }, 150);" style="font-size: 12px; padding: 8px 14px; border: 1px solid #cbd5e1;">
-						⚙️ Change Interval
+					<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-btn-process-now">
+						<span class="dashicons dashicons-skip-next"></span> Run Next Now
 					</button>
 				</div>
 			</div>
 
-			<!-- Stats Grid -->
+			<!-- Compact Stats Row -->
 			<div class="ysf-stat-grid">
 				<div class="ysf-stat-card">
-					<h3>Total In Sheet</h3>
+					<div><h3>Total Pins</h3><div class="ysf-stat-sub">All imported rows</div></div>
 					<div class="ysf-stat-num" id="stat-total"><?php echo esc_html( $total_count ); ?></div>
 				</div>
-				<div class="ysf-stat-card completed" style="border-left: 4px solid #10b981;">
-					<h3>🟢 Ready (wajd)</h3>
-					<div class="ysf-stat-num" style="color: #10b981;" id="stat-wajd"><?php echo esc_html( $wajd_count ); ?></div>
+				<div class="ysf-stat-card is-ready">
+					<div><h3>Ready to Export</h3><div class="ysf-stat-sub">Finished &amp; pin ready</div></div>
+					<div class="ysf-stat-num" id="stat-wajd"><?php echo esc_html( $wajd_count ); ?></div>
 				</div>
-				<div class="ysf-stat-card" style="border-left: 4px solid #3b82f6;">
-					<h3>✅ Exported (done)</h3>
-					<div class="ysf-stat-num" style="color: #3b82f6;" id="stat-done"><?php echo esc_html( $done_count ); ?></div>
+				<div class="ysf-stat-card is-done">
+					<div><h3>Exported</h3><div class="ysf-stat-sub">Downloaded to CSV</div></div>
+					<div class="ysf-stat-num" id="stat-done"><?php echo esc_html( $done_count ); ?></div>
 				</div>
-				<div class="ysf-stat-card pending" style="border-left: 4px solid #f59e0b;">
-					<h3>⏳ Queue (pending)</h3>
+				<div class="ysf-stat-card pending">
+					<div><h3>In Queue</h3><div class="ysf-stat-sub">Waiting for Auto-Pilot</div></div>
 					<div class="ysf-stat-num" id="stat-pending"><?php echo esc_html( $pending_count ); ?></div>
 				</div>
 			</div>
 
-			<!-- Navigation Tabs -->
+			<!-- Clean 4-Step Tabs -->
 			<div class="ysf-tabs-nav">
-				<button class="ysf-tab-btn active" data-tab="tab-queue">📊 1. Sheet &amp; Pinterest Pins</button>
-				<button class="ysf-tab-btn" data-tab="tab-upload">📥 2. Import CSV / Single URL</button>
-				<button class="ysf-tab-btn" data-tab="tab-settings">⚙️ 3. Auto-Pilot Settings</button>
-				<button class="ysf-tab-btn" data-tab="tab-template">🎨 4. Pin Design Studio</button>
+				<button class="ysf-tab-btn active" data-tab="tab-queue"><span class="ysf-step-num">1</span> Pins &amp; Export</button>
+				<button class="ysf-tab-btn" data-tab="tab-upload"><span class="ysf-step-num">2</span> Import CSV / URL</button>
+				<button class="ysf-tab-btn" data-tab="tab-settings"><span class="ysf-step-num">3</span> Auto-Pilot Settings</button>
+				<button class="ysf-tab-btn" data-tab="tab-template"><span class="ysf-step-num">4</span> Pin Designs</button>
 			</div>
 
 			<!-- TAB 1: SHEET & PINS DATABASE -->
@@ -2402,7 +2448,7 @@ HTML;
 								Pinterest Bulk Pins Exporter (.csv)
 							</h3>
 							<p style="margin: 0; color: #64748b; font-size: 12px;">
-								Exports pins from top to bottom, calculates staggered publish dates, and marks them as <strong>done ✅</strong>.
+								Downloads ready pins with staggered publish dates and marks them as <strong>Exported</strong>.
 							</p>
 						</div>
 
@@ -2433,11 +2479,11 @@ HTML;
 							</div>
 
 							<button type="button" class="ysf-btn" id="ysf-download-pinterest-csv-btn" style="background: #e60023; color: #fff; font-size: 13px; font-weight: 700; padding: 8px 20px; border-radius: 6px; border: none; box-shadow: 0 2px 8px rgba(230,0,35,0.3);">
-								<span class="dashicons dashicons-download"></span> Download CSV (<span id="ysf-wajd-btn-count"><?php echo esc_html( $wajd_count ); ?></span> wajd)
+								<span class="dashicons dashicons-download"></span> Download CSV (<span id="ysf-wajd-btn-count"><?php echo esc_html( $wajd_count ); ?></span> ready)
 							</button>
 
 							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-reset-done-btn" style="font-size: 12px; padding: 7px 12px;" title="Reset exported pins back to wajd">
-								<span class="dashicons dashicons-image-rotate"></span> Reset Done to 'wajd'
+								<span class="dashicons dashicons-image-rotate"></span> Reset Exported → Ready
 							</button>
 
 							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-fix-missing-images-btn" style="font-size: 12px; padding: 7px 12px;" title="Attach missing Featured Images on published posts">
@@ -2454,17 +2500,17 @@ HTML;
 							All Pins (<?php echo esc_html( $total_count ); ?>)
 						</button>
 						<button type="button" class="ysf-sheet-filter" data-filter="wajd" style="padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #86efac; background: #dcfce7; color: #166534;">
-							🟢 wajd (<?php echo esc_html( $wajd_count ); ?>)
+							🟢 Ready (<?php echo esc_html( $wajd_count ); ?>)
 						</button>
 						<button type="button" class="ysf-sheet-filter" data-filter="done" style="padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #bfdbfe; background: #dbeafe; color: #1e40af;">
-							✅ done (<?php echo esc_html( $done_count ); ?>)
+							✅ Exported (<?php echo esc_html( $done_count ); ?>)
 						</button>
 						<button type="button" class="ysf-sheet-filter" data-filter="pending" style="padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #fde68a; background: #fef3c7; color: #92400e;">
-							⏳ pending (<?php echo esc_html( $pending_count ); ?>)
+							⏳ Pending (<?php echo esc_html( $pending_count ); ?>)
 						</button>
 						<?php if ( $failed_count > 0 ) : ?>
 						<button type="button" class="ysf-sheet-filter" data-filter="failed" style="padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #fca5a5; background: #fee2e2; color: #991b1b;">
-							❌ failed (<?php echo esc_html( $failed_count ); ?>)
+							❌ Failed (<?php echo esc_html( $failed_count ); ?>)
 						</button>
 						<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-btn-reset-failed" style="padding: 5px 12px; font-size: 11px; color: #dc2626; border: 1px solid #fca5a5; background: #fff5f5;" title="Reset all failed items back to pending so they run again">
 							<span class="dashicons dashicons-update"></span> Reset Failed to Pending
@@ -2798,242 +2844,327 @@ HTML;
 				</form>
 			</div>
 
-			<!-- TAB 4: PIN DESIGN STUDIO (VISUAL NO-CODE STUDIO) -->
+			<!-- TAB 4: PIN DESIGN STUDIO (CLEAN REDESIGN) -->
 			<div id="tab-template" class="ysf-tab-pane">
-				<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
-					<div>
-						<h2 style="font-size: 19px; margin: 0 0 6px 0;">🎨 Visual Pin Design Studio (No Code &bull; 0 MB Extra RAM)</h2>
-						<p style="color: #64748b; margin: 0;">
-							Create unlimited custom 1000&times;2100 Pin designs — customize visually or generate via AI JSON prompt, preview live, and save directly into Auto-Pilot rotation.
-						</p>
+				<?php $ysf_viral_presets = YSF_Pin_Native_Renderer::get_viral_presets(); ?>
+
+				<!-- Studio Top Row: Saved Design Switcher + AI Toggle -->
+				<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; margin-bottom: 16px;">
+					<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+						<strong style="font-size: 13px; color: #334155;">Saved Design:</strong>
+						<select id="ysf-vd-selector" style="font-weight: 700; padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; min-width: 240px; font-size: 13px;">
+							<?php foreach ( $visual_designs as $v_idx => $vd ) : ?>
+								<option value="<?php echo esc_attr( $v_idx ); ?>"><?php echo esc_html( $vd['name'] ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-add" title="Duplicate current design">Duplicate</button>
+						<button type="button" class="ysf-btn ysf-btn-danger" id="ysf-vd-delete" title="Delete current design">Delete</button>
+						<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-json-btn" title="Copy current JSON">Copy JSON</button>
+					</div>
+					<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+						<span id="ysf-vd-rotation-badge" class="ysf-status-pill is-on">
+							Rotation: <?php echo ! empty( $settings['template_rotation'] ) ? 'ON (' . count( $visual_designs ) . ')' : 'OFF'; ?>
+						</span>
+						<button type="button" class="ysf-btn" id="ysf-toggle-ai-drawer" style="background: linear-gradient(135deg,#6366f1,#4f46e5);">
+							<span class="dashicons dashicons-superhero"></span> Generate with AI
+						</button>
 					</div>
 				</div>
 
-				<div id="ysf-studio-visual" style="display: block;">
-					<!-- AI Visual JSON Prompt & Paste Box -->
-					<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1; border-radius: 10px; padding: 16px; margin-bottom: 18px;">
-						<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-							<div>
-								<strong style="color: #1e293b; font-size: 14px;">🤖 Create Unlimited Designs with AI (ChatGPT / Claude / Gemini) → Instant Live Preview</strong>
-								<p style="margin: 3px 0 0 0; color: #64748b; font-size: 12px;">1. Copy the AI Prompt → 2. Paste to any AI model → 3. Paste the JSON below → Preview Live &amp; Save!</p>
-							</div>
-							<div style="display: flex; gap: 8px; flex-wrap: wrap;">
-								<button type="button" class="ysf-btn" id="ysf-copy-vd-ai-prompt" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); font-size: 12px; padding: 7px 14px;">
-									<span class="dashicons dashicons-superhero"></span> Copy AI Visual JSON Prompt
-								</button>
-								<button type="button" class="ysf-btn ysf-btn-secondary" onclick="var b=document.getElementById('ysf-vd-ai-prompt-box'); b.style.display=b.style.display==='none'?'block':'none';" style="font-size: 12px; padding: 7px 12px;">
-									Show / Hide Prompt
-								</button>
-							</div>
+				<!-- Collapsible AI JSON Drawer (Hidden by default so studio stays clean!) -->
+				<div id="ysf-ai-drawer" style="display: none; background: #f8fafc; border: 1px solid #c7d2fe; border-radius: 12px; padding: 16px; margin-bottom: 16px;">
+					<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+						<span style="font-size: 13px; color: #312e81; font-weight: 700;">1. Copy prompt → 2. Paste in ChatGPT/Claude/Gemini → 3. Paste JSON below</span>
+						<div style="display: flex; gap: 6px;">
+							<button type="button" class="ysf-btn" id="ysf-copy-vd-ai-prompt" style="background:#4f46e5;">Copy Prompt</button>
+							<button type="button" class="ysf-btn ysf-btn-secondary" onclick="var b=document.getElementById('ysf-vd-ai-prompt-box'); b.style.display=b.style.display==='none'?'block':'none';">View Prompt</button>
 						</div>
-
-						<div id="ysf-vd-ai-prompt-box" style="display: none; margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
-							<pre id="ysf-vd-master-prompt" style="background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 6px; font-size: 11px; line-height: 1.5; max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-family: monospace;">You are an elite Pinterest Crochet &amp; Craft Pin Designer. Generate ONE brand-new, high-converting 1000x2100 Pinterest Pin design configuration as a valid JSON object ONLY (no markdown, no explanation).
+					</div>
+					<div id="ysf-vd-ai-prompt-box" style="display: none; margin-bottom: 10px;">
+						<pre id="ysf-vd-master-prompt" style="background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 6px; font-size: 11px; line-height: 1.5; max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-family: monospace;">You are an elite Pinterest Crochet &amp; Craft Pin Designer. Generate ONE brand-new, high-converting 1000x2100 Pinterest Pin design configuration as a valid JSON object ONLY (no markdown, no explanation).
 
 ### Allowed Values:
 - "name": Short creative design title (e.g. "Boho Cozy Sage Editorial")
-- "layout": Choose ONE from ["editorial_polaroid", "full_bleed_glass", "bold_split_banner", "scrapbook_tilt", "minimal_magazine"]
+- "layout": Choose ONE from [
+    "editorial_polaroid",
+    "full_bleed_glass",
+    "bold_split_banner",
+    "scrapbook_tilt",
+    "minimal_magazine",
+    "center_white_band",       (Split 2-photo top+bottom + crisp horizontal center band)
+    "double_border_box",       (Full-bleed photo + floating double-bordered label box)
+    "dark_center_band",        (Full/split photo + bold dark or warm gold color strip)
+    "editorial_header_cta",    (Clean top header + framed photo + bottom CTA pill button)
+    "top_soft_overlay",        (Borderless photo + smooth gradient fade + shadow headline)
+    "torn_label_badge",        (Full-bleed photo + organic torn-paper paint card)
+    "sticker_corner_circle"    (Clean hero photo + bold band + circular dashed stamp badge)
+  ]
 - "bg_color_1": 6-digit hex color for top/primary background (e.g. "#FDFBF7")
 - "bg_color_2": 6-digit hex color for bottom gradient background (e.g. "#F3EAE3")
-- "card_bg": 6-digit hex color for card/frame (e.g. "#FFFFFF")
+- "card_bg": 6-digit hex color for card/frame/sticker (e.g. "#FFFFFF")
+- "band_color": 6-digit hex OR "ROTATION" (center/header strip color for band layouts, e.g. "#1F2421" or "#F5D26B")
+- "band_opacity": integer 20 to 100 (card/band opacity %, e.g. 95)
+- "border_color": 6-digit hex OR "ROTATION" (double-border frame, band accent lines, circle stamp ring)
 - "photo_radius": integer 0 to 70 (corner roundness in px)
 - "photo_tilt": integer -5 to 5 (degrees tilt, e.g. -2 or 0)
-- "overlay_top": integer 0 to 90 (top photo dark overlay %)
-- "overlay_bottom": integer 0 to 90 (bottom photo dark overlay %)
+- "split_zoom": integer 100 to 200 (bottom photo zoom % for 2-photo split layouts, e.g. 140)
+- "overlay_top": integer 0 to 90 (top photo dark fade %)
+- "overlay_bottom": integer 0 to 90 (bottom photo dark fade %)
 - "title_font": Choose ONE from ["playfair", "jakarta", "montserrat", "dm_serif", "caveat"]
-- "title_size": integer 54 to 92
-- "title_color": 6-digit hex color (high contrast vs background!)
+- "title_size": integer 50 to 96
+- "title_color": 6-digit hex color (high contrast vs background/band!)
 - "title_uppercase": 1 or 0
+- "title_position": Choose ONE from ["top", "center", "bottom"]
+- "title_shadow": 1 or 0 (drop shadow for borderless overlay text)
 - "subtitle_text": Short punchy hook (2-5 words, ASCII/English only, NO emojis!)
 - "subtitle_font": Choose ONE from ["caveat", "playfair", "jakarta", "montserrat", "dm_serif"]
-- "subtitle_color": 6-digit hex OR "ROTATION" (uses site's rotating brand accent color)
+- "subtitle_color": 6-digit hex OR "ROTATION"
 - "top_pill_show": 1 or 0
-- "top_pill_text": e.g. "FREE PATTERN" or "DIY CROCHET" (NO emojis!)
+- "top_pill_text": e.g. "FREE PATTERN" or "SO EASY" (NO emojis!)
 - "top_pill_bg": 6-digit hex OR "ROTATION"
 - "top_pill_color": 6-digit hex
 - "top_tag_show": 1 or 0
 - "top_tag_text": e.g. "BEGINNER FRIENDLY" (NO emojis!)
-- "stamp_show": 1 or 0
-- "stamp_label": Short uppercase eyebrow (e.g. "STITCH LEVEL", NO emojis!)
-- "stamp_value": Short bold label (e.g. "Super Quick", NO emojis!)
+- "stamp_show": 1 or 0 (also toggles Circle Stamp Badge on sticker_corner_circle)
+- "stamp_label": Short uppercase line 1 (e.g. "FREE", NO emojis!)
+- "stamp_value": Short bold line 2 (e.g. "PATTERN", NO emojis!)
+- "sticker_text": Short circle badge line 3 (e.g. "LINK ON PIN", NO emojis!)
 - "cta_show": 1 or 0
-- "cta_text": Button text (e.g. "Get Free Pattern", NO emojis!)
+- "cta_text": Button text (e.g. "GET THE FREE PATTERN", NO emojis!)
 - "cta_bg": 6-digit hex OR "ROTATION"
 - "cta_color": 6-digit hex
+- "domain_pill_show": 1 or 0 (show rounded pill behind domain footer)
 - "decor_style": Choose ONE from ["tape", "stars", "none"]
 - "footer_text_color": 6-digit hex for domain name at bottom
 
 ### Design Idea Request:
 Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain defaults; pick harmonious, readable color palettes!). Return ONLY raw JSON.</pre>
-						</div>
-
-						<!-- Paste JSON & Instant Preview Row -->
-						<div style="margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;">
-							<textarea id="ysf-vd-json-paste" rows="3" placeholder='Paste the AI JSON here (e.g. {"name": "Cozy Sage Boho", "layout": "editorial_polaroid", ...})' style="flex: 1; min-width: 280px; font-family: monospace; font-size: 12px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff;"></textarea>
-							<div style="display: flex; flex-direction: column; gap: 6px;">
-								<button type="button" class="ysf-btn" id="ysf-vd-apply-json-preview" style="background: #0284c7; padding: 7px 14px; font-size: 12px;">
-									👁️ Paste &amp; Preview Live
-								</button>
-								<button type="button" class="ysf-btn" id="ysf-vd-save-json-new" style="background: #10b981; padding: 7px 14px; font-size: 12px;">
-									➕ Save as New Design
-								</button>
-							</div>
-						</div>
 					</div>
-
-					<!-- Visual Design Selector Bar -->
-					<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-						<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-							<label style="font-weight: 700; font-size: 13px; color: #1e293b;">Visual Design:</label>
-							<select id="ysf-vd-selector" style="font-weight: 600; padding: 6px 12px; border-radius: 6px; border: 1px solid #cbd5e1; min-width: 260px;">
-								<?php foreach ( $visual_designs as $v_idx => $vd ) : ?>
-									<option value="<?php echo esc_attr( $v_idx ); ?>"><?php echo esc_html( $vd['name'] ); ?></option>
-								<?php endforeach; ?>
-							</select>
-							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-add" style="padding: 6px 12px; font-size: 12px;">➕ Duplicate</button>
-							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-delete" style="padding: 6px 12px; font-size: 12px; color: #dc2626;">🗑 Delete</button>
-							<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-json-btn" style="padding: 6px 12px; font-size: 12px;">📤 Copy Design JSON</button>
-						</div>
-						<div style="display: flex; align-items: center; gap: 8px;">
-							<span id="ysf-vd-rotation-badge" style="font-size: 12px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 14px; font-weight: 700;">
-								🔄 Rotation: <?php echo ! empty( $settings['template_rotation'] ) ? 'ACTIVE (' . count( $visual_designs ) . ' Designs)' : 'OFF'; ?>
-							</span>
-						</div>
+					<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch;">
+						<textarea id="ysf-vd-json-paste" rows="2" placeholder='Paste AI JSON here (e.g. {"name": "Cozy Sage", "layout": "center_white_band", ...})' style="flex: 1; min-width: 260px; font-family: monospace; font-size: 12px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;"></textarea>
+						<button type="button" class="ysf-btn" id="ysf-vd-apply-json-preview" style="background: #0284c7;">Preview JSON</button>
 					</div>
+				</div>
 
-					<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start;">
-						<!-- Left: Creative Controls -->
-						<div style="flex: 1.3; min-width: 340px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-							<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;">
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Design Name</label>
-									<input type="text" id="vd_name" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Layout Style</label>
-									<select id="vd_layout" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-										<option value="editorial_polaroid">Editorial Polaroid Frame</option>
-										<option value="full_bleed_glass">Full-Bleed Luxury Glass Card</option>
-										<option value="bold_split_banner">Bold Split Top Banner</option>
-										<option value="scrapbook_tilt">Scrapbook Tilted Polaroid</option>
-										<option value="minimal_magazine">Minimal Editorial Magazine</option>
-									</select>
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Background Color 1 (Top)</label>
-									<input type="color" id="vd_bg_color_1" style="width: 100%; height: 36px; border-radius: 6px; border: 1px solid #cbd5e1; cursor: pointer;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Background Color 2 (Bottom)</label>
-									<input type="color" id="vd_bg_color_2" style="width: 100%; height: 36px; border-radius: 6px; border: 1px solid #cbd5e1; cursor: pointer;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Card / Frame Color</label>
-									<input type="color" id="vd_card_bg" style="width: 100%; height: 36px; border-radius: 6px; border: 1px solid #cbd5e1; cursor: pointer;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Decoration Style</label>
-									<select id="vd_decor_style" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-										<option value="tape">Washi Tape Strip (Scrapbook)</option>
-										<option value="stars">5-Star Rating Row</option>
-										<option value="none">Clean / None</option>
-									</select>
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Photo Corner Radius (<span id="vd_radius_val">28</span>px)</label>
-									<input type="range" id="vd_photo_radius" min="0" max="70" value="28" style="width: 100%;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Photo Tilt Angle (<span id="vd_tilt_val">0</span>°)</label>
-									<input type="range" id="vd_photo_tilt" min="-5" max="5" value="0" style="width: 100%;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Headline Font</label>
-									<select id="vd_title_font" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-										<?php foreach ( $available_fonts as $fkey => $finfo ) : ?>
-											<option value="<?php echo esc_attr( $fkey ); ?>"><?php echo esc_html( $finfo['label'] ); ?></option>
-										<?php endforeach; ?>
-									</select>
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Headline Size (<span id="vd_tsize_val">72</span>px) &amp; Color</label>
-									<div style="display: flex; gap: 6px; align-items: center;">
-										<input type="range" id="vd_title_size" min="48" max="105" value="72" style="flex: 1;">
-										<input type="color" id="vd_title_color" style="width: 44px; height: 32px; border-radius: 6px; border: 1px solid #cbd5e1;">
+				<!-- 1-Click Starter Styles -->
+				<div style="margin-bottom: 18px;">
+					<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+						<strong style="font-size: 12.5px; color: #475569; text-transform: uppercase; letter-spacing: .04em;">Start from a Viral Style (12 Layouts &bull; Works on Any Hosting)</strong>
+						<span style="font-size: 12px; color: #64748b;">Click any card → tweak below → save to rotation</span>
+					</div>
+					<div class="ysf-preset-grid">
+						<?php foreach ( $ysf_viral_presets as $pi => $preset ) :
+							$sw1 = ( ! empty( $preset['band_color'] ) && $preset['band_color'] !== 'ROTATION' ) ? $preset['band_color'] : ( $preset['bg_color_1'] ?? '#FFFFFF' );
+							$sw2 = ( ! empty( $preset['title_color'] ) && $preset['title_color'] !== 'ROTATION' ) ? $preset['title_color'] : '#1E1B18';
+						?>
+							<button type="button" class="ysf-preset-card ysf-vd-preset-btn" data-preset-idx="<?php echo (int) $pi; ?>">
+								<span class="ysf-swatch-pair"><span style="background:<?php echo esc_attr( $sw1 ); ?>;"></span><span style="background:<?php echo esc_attr( $sw2 ); ?>;"></span></span>
+								<span><?php echo esc_html( $preset['name'] ); ?></span>
+							</button>
+						<?php endforeach; ?>
+					</div>
+				</div>
+
+				<!-- Main Studio Workspace: Clean Accordions + Sticky Preview -->
+				<div id="ysf-studio-visual">
+					<div class="ysf-studio-grid">
+						<!-- Left: Grouped Collapsible Controls -->
+						<div>
+							<!-- Section 1: Open by Default (Only the Essentials!) -->
+							<details class="ysf-acc" open>
+								<summary>1. Layout &amp; Text</summary>
+								<div class="ysf-acc-body">
+									<div class="ysf-field">
+										<label>Design Name</label>
+										<input type="text" id="vd_name" placeholder="My Viral Pin">
+									</div>
+									<div class="ysf-field">
+										<label>Layout Style (12 Built-in)</label>
+										<select id="vd_layout">
+											<?php foreach ( YSF_Pin_Native_Renderer::get_layout_options() as $lkey => $llabel ) : ?>
+												<option value="<?php echo esc_attr( $lkey ); ?>"><?php echo esc_html( $llabel ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</div>
+									<div class="ysf-field">
+										<label>Headline Font</label>
+										<select id="vd_title_font">
+											<?php foreach ( $available_fonts as $fkey => $finfo ) : ?>
+												<option value="<?php echo esc_attr( $fkey ); ?>"><?php echo esc_html( $finfo['label'] ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</div>
+									<div class="ysf-field">
+										<label>Headline Size (<span id="vd_tsize_val">72</span>px) &amp; Color</label>
+										<div style="display: flex; gap: 8px; align-items: center;">
+											<input type="range" id="vd_title_size" min="48" max="105" value="72" style="flex: 1;">
+											<input type="color" id="vd_title_color" style="width: 44px; flex-shrink: 0;">
+										</div>
+									</div>
+									<div class="ysf-field">
+										<label>Subtitle / Hook Text</label>
+										<input type="text" id="vd_subtitle_text" placeholder="Easy Step-by-Step Pattern">
+									</div>
+									<div class="ysf-field">
+										<label>Subtitle Font</label>
+										<select id="vd_subtitle_font">
+											<?php foreach ( $available_fonts as $fkey => $finfo ) : ?>
+												<option value="<?php echo esc_attr( $fkey ); ?>"><?php echo esc_html( $finfo['label'] ); ?></option>
+											<?php endforeach; ?>
+										</select>
 									</div>
 								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Subtitle / Hook Text</label>
-									<input type="text" id="vd_subtitle_text" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Subtitle Font</label>
-									<select id="vd_subtitle_font" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-										<?php foreach ( $available_fonts as $fkey => $finfo ) : ?>
-											<option value="<?php echo esc_attr( $fkey ); ?>"><?php echo esc_html( $finfo['label'] ); ?></option>
-										<?php endforeach; ?>
-									</select>
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">
-										<input type="checkbox" id="vd_top_pill_show" value="1"> Top Badge Pill Text
-									</label>
-									<input type="text" id="vd_top_pill_text" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">
-										<input type="checkbox" id="vd_top_tag_show" value="1"> Top Right Tag Text
-									</label>
-									<input type="text" id="vd_top_tag_text" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">
-										<input type="checkbox" id="vd_stamp_show" value="1"> Stamp / Ribbon Label
-									</label>
-									<input type="text" id="vd_stamp_label" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Stamp / Ribbon Headline</label>
-									<input type="text" id="vd_stamp_value" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">
-										<input type="checkbox" id="vd_cta_show" value="1"> CTA Button Text
-									</label>
-									<input type="text" id="vd_cta_text" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-								</div>
-								<div>
-									<label style="font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px;">Footer Brand Text Color</label>
-									<input type="color" id="vd_footer_text_color" style="width: 100%; height: 36px; border-radius: 6px; border: 1px solid #cbd5e1;">
-								</div>
-							</div>
+							</details>
 
-							<div style="margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-								<button type="button" class="ysf-btn" id="ysf-vd-preview-btn" style="background: #0284c7;">
-									<span class="dashicons dashicons-visibility"></span> 👁️ Render Live Preview
+							<!-- Section 2: Colors & Frame -->
+							<details class="ysf-acc">
+								<summary>2. Colors, Band &amp; Photo Frame</summary>
+								<div class="ysf-acc-body">
+									<div class="ysf-field">
+										<label>Background Top / Bottom</label>
+										<div style="display: flex; gap: 6px;">
+											<input type="color" id="vd_bg_color_1" title="Top background">
+											<input type="color" id="vd_bg_color_2" title="Bottom background">
+										</div>
+									</div>
+									<div class="ysf-field">
+										<label>Card / Frame Color</label>
+										<input type="color" id="vd_card_bg">
+									</div>
+									<div class="ysf-field">
+										<label>Band / Strip Color &amp; Opacity (<span id="vd_band_op_val">95</span>%)</label>
+										<div style="display: flex; gap: 8px; align-items: center;">
+											<input type="color" id="vd_band_color" style="width: 44px; flex-shrink: 0;">
+											<input type="range" id="vd_band_opacity" min="20" max="100" value="95" style="flex: 1;">
+										</div>
+									</div>
+									<div class="ysf-field">
+										<label>Border / Accent Ring Color</label>
+										<input type="color" id="vd_border_color">
+									</div>
+									<div class="ysf-field">
+										<label>Photo Corner Radius (<span id="vd_radius_val">28</span>px)</label>
+										<input type="range" id="vd_photo_radius" min="0" max="70" value="28" style="width: 100%;">
+									</div>
+									<div class="ysf-field">
+										<label>Photo Tilt (<span id="vd_tilt_val">0</span>°)</label>
+										<input type="range" id="vd_photo_tilt" min="-5" max="5" value="0" style="width: 100%;">
+									</div>
+									<div class="ysf-field">
+										<label>Split Bottom Zoom (<span id="vd_split_zoom_val">138</span>%)</label>
+										<input type="range" id="vd_split_zoom" min="100" max="200" value="138" style="width: 100%;">
+									</div>
+									<div class="ysf-field">
+										<label>Decoration Style</label>
+										<select id="vd_decor_style">
+											<option value="tape">Washi Tape Strip</option>
+											<option value="stars">5-Star Rating Row</option>
+											<option value="none">Clean / None</option>
+										</select>
+									</div>
+								</div>
+							</details>
+
+							<!-- Section 3: Badges, CTA & Circle Stamp -->
+							<details class="ysf-acc">
+								<summary>3. Badges, CTA Button &amp; Stamp</summary>
+								<div class="ysf-acc-body">
+									<div class="ysf-field">
+										<label><input type="checkbox" id="vd_top_pill_show" value="1"> Top Badge Pill</label>
+										<div style="display: flex; gap: 6px;">
+											<input type="text" id="vd_top_pill_text" placeholder="FREE PATTERN" style="flex: 1;">
+											<input type="color" id="vd_top_pill_bg" title="Pill Color" style="width: 44px; flex-shrink: 0;">
+										</div>
+									</div>
+									<div class="ysf-field">
+										<label><input type="checkbox" id="vd_top_tag_show" value="1"> Top Right Tag</label>
+										<input type="text" id="vd_top_tag_text" placeholder="BEGINNER FRIENDLY">
+									</div>
+									<div class="ysf-field">
+										<label><input type="checkbox" id="vd_cta_show" value="1"> CTA Button</label>
+										<div style="display: flex; gap: 6px;">
+											<input type="text" id="vd_cta_text" placeholder="GET THE FREE PATTERN" style="flex: 1;">
+											<input type="color" id="vd_cta_bg" title="Button Color" style="width: 44px; flex-shrink: 0;">
+										</div>
+									</div>
+									<div class="ysf-field">
+										<label>Footer Domain Text Color</label>
+										<input type="color" id="vd_footer_text_color">
+									</div>
+									<div class="ysf-field">
+										<label><input type="checkbox" id="vd_stamp_show" value="1"> Stamp / Circle Badge (Line 1)</label>
+										<input type="text" id="vd_stamp_label" placeholder="FREE">
+									</div>
+									<div class="ysf-field">
+										<label>Stamp / Circle Badge (Line 2)</label>
+										<input type="text" id="vd_stamp_value" placeholder="PATTERN">
+									</div>
+									<div class="ysf-field ysf-field-full">
+										<label>Circle Badge Bottom Line (Line 3)</label>
+										<input type="text" id="vd_sticker_text" placeholder="LINK ON PIN">
+									</div>
+								</div>
+							</details>
+
+							<!-- Section 4: Advanced Layout Options -->
+							<details class="ysf-acc">
+								<summary>4. Position, Fade &amp; Text Effects</summary>
+								<div class="ysf-acc-body">
+									<div class="ysf-field">
+										<label>Title / Band Position</label>
+										<select id="vd_title_position">
+											<option value="top">Top</option>
+											<option value="center">Center</option>
+											<option value="bottom">Bottom</option>
+										</select>
+									</div>
+									<div class="ysf-field">
+										<label>Overlay Fade Top / Bottom (%)</label>
+										<div style="display: flex; gap: 6px;">
+											<input type="number" id="vd_overlay_top" min="0" max="90" value="0" title="Top Fade %">
+											<input type="number" id="vd_overlay_bottom" min="0" max="90" value="10" title="Bottom Fade %">
+										</div>
+									</div>
+									<div class="ysf-field ysf-field-full">
+										<div class="ysf-check-row">
+											<label><input type="checkbox" id="vd_title_uppercase" value="1"> UPPERCASE Title</label>
+											<label><input type="checkbox" id="vd_title_shadow" value="1"> Overlay Text Shadow</label>
+											<label><input type="checkbox" id="vd_domain_pill_show" value="1"> Footer Domain Pill</label>
+										</div>
+									</div>
+								</div>
+							</details>
+
+							<!-- Primary Action Bar -->
+							<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; padding: 14px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;">
+								<button type="button" class="ysf-btn ysf-btn-green" id="ysf-vd-save-btn">
+									<span class="dashicons dashicons-saved"></span> Save Changes
 								</button>
-								<button type="button" class="ysf-btn" id="ysf-vd-save-btn" style="background: #10b981;">
-									<span class="dashicons dashicons-saved"></span> Save All Visual Designs
+								<button type="button" class="ysf-btn" id="ysf-vd-save-json-new" style="background: #2563eb;">
+									+ Save as New Design
 								</button>
-								<span id="ysf-vd-status" style="font-weight: 600; font-size: 13px;"></span>
+								<button type="button" class="ysf-btn ysf-btn-secondary" id="ysf-vd-preview-btn">
+									<span class="dashicons dashicons-visibility"></span> Refresh Preview
+								</button>
+								<span id="ysf-vd-status" style="font-weight: 600; font-size: 12.5px; margin-left: 4px;"></span>
 							</div>
 						</div>
 
-						<!-- Right: Live Server-Rendered PNG Preview -->
-						<div style="flex: 0.7; min-width: 310px; display: flex; flex-direction: column; align-items: center; background: #0f172a; padding: 18px; border-radius: 14px; color: #fff;">
-							<div style="font-size: 12px; font-weight: 700; color: #94a3b8; margin-bottom: 10px;">
-								Exact Built-in PHP GD Output (1000&times;2100 px)
+						<!-- Right: Clean Sticky Live Preview -->
+						<div class="ysf-preview-sticky">
+							<div style="width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+								<strong style="font-size: 12.5px; color: #0f172a;">Live Preview</strong>
+								<span style="font-size: 11px; color: #64748b; font-weight: 600;">1000 &times; 2100 PNG</span>
 							</div>
-							<div style="width: 100%; max-width: 300px; margin-bottom: 8px; display: flex; gap: 6px;">
-								<input type="text" id="ysf-vd-sample-title" value="COZY GRANNY BLANKET" placeholder="Sample Title" style="flex: 1; padding: 5px 8px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700;">
-								<input type="color" id="ysf-vd-sample-color" value="<?php echo esc_attr( $settings['badge_color'] ?: '#C86D51' ); ?>" style="width: 36px; height: 28px; border: none; border-radius: 4px; cursor: pointer;">
+							<div style="width: 100%; display: flex; gap: 6px; margin-bottom: 8px;">
+								<input type="text" id="ysf-vd-sample-title" value="COZY GRANNY BLANKET" placeholder="Sample Title" style="flex: 1; padding: 6px 9px; border-radius: 7px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 600;">
+								<input type="color" id="ysf-vd-sample-color" value="<?php echo esc_attr( $settings['badge_color'] ?: '#C86D51' ); ?>" title="Sample Accent Color" style="width: 38px; height: 32px; border: 1px solid #cbd5e1; border-radius: 7px; cursor: pointer; padding: 2px;">
 							</div>
-							<div style="width: 100%; max-width: 300px; margin-bottom: 10px;">
-								<input type="text" id="ysf-vd-sample-image" value="<?php echo esc_attr( $sample_preview_image ); ?>" placeholder="Sample Craft Photo URL" style="width: 100%; padding: 5px 8px; border-radius: 6px; border: none; font-size: 11px; color: #334155;">
-							</div>
-							<div style="width: 280px; height: 588px; border-radius: 14px; overflow: hidden; background: #1e293b; border: 3px solid #334155; display: flex; align-items: center; justify-content: center;">
-								<img id="ysf-vd-preview-img" src="" alt="Click Render Live Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;">
-								<span id="ysf-vd-preview-placeholder" style="color: #94a3b8; font-size: 13px; text-align: center; padding: 20px;">Click <strong>Render Live Preview</strong> to see exact 1000&times;2100 PNG generated by the theme!</span>
+							<input type="text" id="ysf-vd-sample-image" value="<?php echo esc_attr( $sample_preview_image ); ?>" placeholder="Sample Photo URL" style="width: 100%; padding: 5px 9px; border-radius: 7px; border: 1px solid #cbd5e1; font-size: 11px; color: #475569; margin-bottom: 12px;">
+							<div class="ysf-preview-frame">
+								<img id="ysf-vd-preview-img" src="" alt="Pin Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+								<span id="ysf-vd-preview-placeholder" style="color: #64748b; font-size: 12.5px; text-align: center; padding: 20px;">Loading preview...</span>
+								<div class="ysf-preview-loading" id="ysf-vd-loading">Updating preview...</div>
 							</div>
 						</div>
 					</div>
@@ -3204,7 +3335,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				const btn = $(this);
 				btn.prop('disabled', true).text('Resetting...');
 				$.post(ajaxurl, { action: 'ysf_crochet_reset_done', nonce: nonce }, function(res) {
-					btn.prop('disabled', false).html('<span class="dashicons dashicons-update"></span> Reset Done to "wajd"');
+					btn.prop('disabled', false).html('<span class="dashicons dashicons-update"></span> Reset Exported → Ready');
 					if (res.success) {
 						location.reload();
 					} else {
@@ -3374,6 +3505,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 
 			// --- VISUAL PIN STUDIO (ZERO-RAM PHP GD BUILDER) ---
 			let visualDesignsData = <?php echo wp_json_encode( $visual_designs ); ?> || [];
+			const viralPresetsData = <?php echo wp_json_encode( YSF_Pin_Native_Renderer::get_viral_presets() ); ?> || [];
 			let currentVisualIdx = 0;
 			let isPreviewingUnsavedJson = false;
 			const rotationEnabled = <?php echo ! empty( $settings['template_rotation'] ) ? 'true' : 'false'; ?>;
@@ -3384,7 +3516,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 					$sel.append($('<option>').val(i).text(item.name || ('Design ' + (i + 1))));
 				});
 				$sel.val(currentVisualIdx);
-				$('#ysf-vd-rotation-badge').text(rotationEnabled ? ('🔄 Rotation: ACTIVE (' + visualDesignsData.length + ' Designs)') : '🔄 Rotation: OFF');
+				$('#ysf-vd-rotation-badge').text(rotationEnabled ? ('Rotation: ON (' + visualDesignsData.length + ')') : 'Rotation: OFF').toggleClass('is-on', rotationEnabled).toggleClass('is-off', !rotationEnabled);
 			}
 
 			function populateFormFields(d) {
@@ -3415,6 +3547,21 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				$('#vd_cta_show').prop('checked', !!parseInt(d.cta_show, 10));
 				$('#vd_cta_text').val(d.cta_text || '');
 				$('#vd_footer_text_color').val(d.footer_text_color || '#2E2623');
+				$('#vd_band_color').val((d.band_color && d.band_color !== 'ROTATION') ? d.band_color : '#1F2421');
+				$('#vd_band_opacity').val(d.band_opacity ?? 95);
+				$('#vd_band_op_val').text(d.band_opacity ?? 95);
+				$('#vd_title_position').val(d.title_position || 'center');
+				$('#vd_border_color').val((d.border_color && d.border_color !== 'ROTATION') ? d.border_color : '#2E2623');
+				$('#vd_split_zoom').val(d.split_zoom ?? 138);
+				$('#vd_split_zoom_val').text(d.split_zoom ?? 138);
+				$('#vd_overlay_top').val(d.overlay_top ?? 0);
+				$('#vd_overlay_bottom').val(d.overlay_bottom ?? 10);
+				$('#vd_sticker_text').val(d.sticker_text || 'LINK ON PIN');
+				$('#vd_top_pill_bg').val((d.top_pill_bg && d.top_pill_bg !== 'ROTATION') ? d.top_pill_bg : '#2E2623');
+				$('#vd_cta_bg').val((d.cta_bg && d.cta_bg !== 'ROTATION') ? d.cta_bg : '#303431');
+				$('#vd_title_uppercase').prop('checked', !!parseInt(d.title_uppercase ?? 1, 10));
+				$('#vd_title_shadow').prop('checked', parseInt(d.title_shadow ?? 1, 10) === 1);
+				$('#vd_domain_pill_show').prop('checked', parseInt(d.domain_pill_show ?? 1, 10) === 1);
 			}
 
 			function loadVisualDesignIntoForm() {
@@ -3449,6 +3596,19 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				d.cta_show = $('#vd_cta_show').is(':checked') ? 1 : 0;
 				d.cta_text = $('#vd_cta_text').val();
 				d.footer_text_color = $('#vd_footer_text_color').val();
+				d.band_color = $('#vd_band_color').val();
+				d.band_opacity = parseInt($('#vd_band_opacity').val(), 10) || 95;
+				d.title_position = $('#vd_title_position').val() || 'center';
+				d.border_color = $('#vd_border_color').val();
+				d.split_zoom = parseInt($('#vd_split_zoom').val(), 10) || 138;
+				d.overlay_top = Math.max(0, Math.min(90, parseInt($('#vd_overlay_top').val(), 10) || 0));
+				d.overlay_bottom = Math.max(0, Math.min(90, parseInt($('#vd_overlay_bottom').val(), 10) || 0));
+				d.sticker_text = $('#vd_sticker_text').val() || 'LINK ON PIN';
+				d.top_pill_bg = $('#vd_top_pill_bg').val();
+				d.cta_bg = $('#vd_cta_bg').val();
+				d.title_uppercase = $('#vd_title_uppercase').is(':checked') ? 1 : 0;
+				d.title_shadow = $('#vd_title_shadow').is(':checked') ? 1 : 0;
+				d.domain_pill_show = $('#vd_domain_pill_show').is(':checked') ? 1 : 0;
 				return d;
 			}
 
@@ -3471,7 +3631,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 					nonce: nonce,
 					designs: JSON.stringify(visualDesignsData)
 				}, function(res) {
-					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save Changes');
 					if (res.success) {
 						if (res.data && Array.isArray(res.data.designs)) {
 							visualDesignsData = res.data.designs;
@@ -3486,7 +3646,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 						$('#ysf-vd-status').text('Error: ' + res.data).css('color', '#ef4444').show();
 					}
 				}).fail(function() {
-					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save All Visual Designs');
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save Changes');
 				});
 			}
 
@@ -3495,6 +3655,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 				if (!d) return;
 				const $btn = $('#ysf-vd-preview-btn');
 				$btn.prop('disabled', true).text('Rendering...');
+				$('#ysf-vd-loading').css('display', 'flex');
 				const sampleImg = $('#ysf-vd-sample-image').val() || '<?php echo esc_js( $sample_preview_image ); ?>';
 				$.post(ajaxurl, {
 					action: 'ysf_crochet_preview_visual_design',
@@ -3505,15 +3666,17 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 					color: $('#ysf-vd-sample-color').val() || '#C86D51',
 					image_url: sampleImg
 				}, function(res) {
-					$btn.prop('disabled', false).html('<span class="dashicons dashicons-visibility"></span> 👁️ Render Live Preview');
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-visibility"></span> Refresh Preview');
+					$('#ysf-vd-loading').hide();
 					if (res.success && res.data && res.data.data_uri) {
 						$('#ysf-vd-preview-placeholder').hide();
 						$('#ysf-vd-preview-img').attr('src', res.data.data_uri).show();
 					} else {
-						$('#ysf-vd-status').text('Preview error: ' + (res.data || 'Unknown')).css('color', '#ef4444');
+						$('#ysf-vd-status').text('Preview error: ' + (res.data || 'Unknown')).css('color', '#ef4444').show();
 					}
 				}).fail(function() {
-					$btn.prop('disabled', false).html('<span class="dashicons dashicons-visibility"></span> 👁️ Render Live Preview');
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-visibility"></span> Refresh Preview');
+					$('#ysf-vd-loading').hide();
 				});
 			}
 
@@ -3522,6 +3685,35 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 			$('#vd_photo_radius').on('input', function() { $('#vd_radius_val').text($(this).val()); });
 			$('#vd_photo_tilt').on('input', function() { $('#vd_tilt_val').text($(this).val()); });
 			$('#vd_title_size').on('input', function() { $('#vd_tsize_val').text($(this).val()); });
+			$('#vd_band_opacity').on('input', function() { $('#vd_band_op_val').text($(this).val()); });
+			$('#vd_split_zoom').on('input', function() { $('#vd_split_zoom_val').text($(this).val()); });
+
+			$('#ysf-toggle-ai-drawer').on('click', function() {
+				$('#ysf-ai-drawer').slideToggle(180);
+			});
+
+			let ysfPreviewTimer = null;
+			function scheduleAutoPreview() {
+				clearTimeout(ysfPreviewTimer);
+				ysfPreviewTimer = setTimeout(function() { renderVisualServerPreview(); }, 450);
+			}
+			$('#ysf-studio-visual').on('change', 'select, input[type="color"], input[type="checkbox"], input[type="range"], input[type="number"]', function() {
+				if (this.id === 'ysf-vd-selector') return;
+				scheduleAutoPreview();
+			});
+			$('#ysf-vd-sample-title, #ysf-vd-sample-image, #ysf-vd-sample-color').on('change', scheduleAutoPreview);
+
+			$(document).on('click', '.ysf-vd-preset-btn', function() {
+				const idx = parseInt($(this).data('preset-idx'), 10);
+				const preset = viralPresetsData[idx];
+				if (!preset) return;
+				$('.ysf-vd-preset-btn').removeClass('is-selected');
+				$(this).addClass('is-selected');
+				isPreviewingUnsavedJson = true;
+				populateFormFields(preset);
+				renderVisualServerPreview(preset);
+				$('#ysf-vd-status').text('Previewing "' + preset.name + '" — click "+ Save as New Design" to add it.').css('color', '#2563eb').show();
+			});
 			$('#vd_name').on('input', function() {
 				if (!isPreviewingUnsavedJson && visualDesignsData[currentVisualIdx]) {
 					visualDesignsData[currentVisualIdx].name = $(this).val();
