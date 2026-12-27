@@ -239,7 +239,7 @@ class YSF_Crochet_Spy_Engine {
 			'template_rotation'     => 1,
 			'gemini_enabled'        => 0,
 			'gemini_api_key'        => '',
-			'gemini_model'          => 'gemini-2.5-flash',
+			'gemini_model'          => 'gemini-3.5-flash-lite',
 			'gemini_hashtags_count' => 5,
 			'gemini_custom_prompt'  => '',
 		);
@@ -256,7 +256,10 @@ class YSF_Crochet_Spy_Engine {
 		}
 		$merged['gemini_enabled']        = ! empty( $merged['gemini_enabled'] ) ? 1 : 0;
 		$merged['gemini_api_key']        = trim( (string) $merged['gemini_api_key'] );
-		$merged['gemini_model']          = preg_replace( '/[^a-zA-Z0-9._-]/', '', (string) $merged['gemini_model'] ) ?: 'gemini-2.5-flash';
+		$merged['gemini_model']          = preg_replace( '/[^a-zA-Z0-9._-]/', '', (string) $merged['gemini_model'] ) ?: 'gemini-3.5-flash-lite';
+		if ( in_array( $merged['gemini_model'], array( 'gemini-2.5-flash', 'gemini-2.5-pro' ), true ) ) {
+			$merged['gemini_model'] = 'gemini-3.5-flash-lite';
+		}
 		$merged['gemini_hashtags_count'] = max( 0, min( 10, absint( $merged['gemini_hashtags_count'] ) ) );
 		$merged['gemini_custom_prompt']  = (string) $merged['gemini_custom_prompt'];
 		return $merged;
@@ -277,15 +280,20 @@ class YSF_Crochet_Spy_Engine {
 	}
 
 	/**
-	 * Curated default Gemini models for Pinterest SEO descriptions.
+	 * Curated default Gemini / Gemma models ordered by Free Tier RPM/TPM/RPD quota.
 	 */
 	public static function get_default_gemini_models() {
 		return array(
-			'gemini-2.5-flash'      => 'Gemini 2.5 Flash (Recommended — Fast & Best Value)',
-			'gemini-2.5-flash-lite' => 'Gemini 2.5 Flash-Lite (Ultra Fast & Cheapest)',
-			'gemini-2.5-pro'        => 'Gemini 2.5 Pro (Highest Quality Copywriting)',
-			'gemini-flash-latest'   => 'Gemini Flash Latest (Auto-Latest Flash Alias)',
-			'gemini-pro-latest'     => 'Gemini Pro Latest (Auto-Latest Pro Alias)',
+			'gemini-3.5-flash-lite' => 'Gemini 3.5 Flash Lite ★ Recommended (15 RPM / 250K TPM / 500 RPD)',
+			'gemini-3.1-flash-lite' => 'Gemini 3.1 Flash Lite (15 RPM / 250K TPM / 500 RPD)',
+			'gemma-4-31b-it'        => 'Gemma 4 31B (30 RPM / 16K TPM / 14.4K RPD — Huge Free Quota)',
+			'gemma-4-26b-a4b-it'    => 'Gemma 4 26B (30 RPM / 16K TPM / 14.4K RPD — Ultra Fast)',
+			'gemini-2.5-flash-lite' => 'Gemini 2.5 Flash Lite (10 RPM / 250K TPM / 20 RPD)',
+			'gemini-3.8-flash'      => 'Gemini 3.8 Flash (5 RPM / 250K TPM / 20 RPD — Auto-Fallback)',
+			'gemini-3.6-flash'      => 'Gemini 3.6 Flash (5 RPM / 250K TPM / 20 RPD — Auto-Fallback)',
+			'gemini-3-flash'        => 'Gemini 3 Flash (5 RPM / 250K TPM / 20 RPD — Auto-Fallback)',
+			'gemini-helium'         => 'Gemini Helium (5 RPM / 250K TPM / 20 RPD — Auto-Fallback)',
+			'gemini-4-hydrogen'     => 'Gemini 4 Hydrogen (5 RPM / 250K TPM / 20 RPD — Auto-Fallback)',
 		);
 	}
 
@@ -345,9 +353,10 @@ class YSF_Crochet_Spy_Engine {
 
 	/**
 	 * Generate a viral Pinterest SEO description using the Gemini API.
+	 * Automatically falls back to high-quota models on HTTP 429/404 when $allow_fallback is true.
 	 * Returns string on success or WP_Error on failure.
 	 */
-	public function generate_gemini_pinterest_description( $title, $board_name = '', $article_excerpt = '', $existing_desc = '', $settings = null ) {
+	public function generate_gemini_pinterest_description( $title, $board_name = '', $article_excerpt = '', $existing_desc = '', $settings = null, $allow_fallback = true ) {
 		if ( ! is_array( $settings ) ) {
 			$settings = $this->get_settings();
 		}
@@ -357,9 +366,18 @@ class YSF_Crochet_Spy_Engine {
 			return new WP_Error( 'gemini_missing_key', 'Gemini API key is not configured.' );
 		}
 
-		$model = preg_replace( '/[^a-zA-Z0-9._-]/', '', (string) ( $settings['gemini_model'] ?? 'gemini-2.5-flash' ) );
-		if ( $model === '' ) {
-			$model = 'gemini-2.5-flash';
+		$primary_model = preg_replace( '/[^a-zA-Z0-9._-]/', '', (string) ( $settings['gemini_model'] ?? 'gemini-3.5-flash-lite' ) );
+		if ( $primary_model === '' ) {
+			$primary_model = 'gemini-3.5-flash-lite';
+		}
+
+		$models_to_try = array( $primary_model );
+		if ( $allow_fallback ) {
+			foreach ( array( 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemma-4-31b-it', 'gemma-4-26b-a4b-it' ) as $fb_model ) {
+				if ( ! in_array( $fb_model, $models_to_try, true ) ) {
+					$models_to_try[] = $fb_model;
+				}
+			}
 		}
 
 		$hashtags_count = max( 0, min( 10, absint( $settings['gemini_hashtags_count'] ?? 5 ) ) );
@@ -389,8 +407,7 @@ class YSF_Crochet_Spy_Engine {
 		}
 		$user_lines[] = "\nWrite the final Pinterest Pin description now:";
 
-		$endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode( $model ) . ':generateContent';
-		$payload  = array(
+		$payload = array(
 			'systemInstruction' => array(
 				'parts' => array(
 					array( 'text' => $system_prompt ),
@@ -410,59 +427,74 @@ class YSF_Crochet_Spy_Engine {
 			),
 		);
 
-		$response = wp_remote_post(
-			$endpoint,
-			array(
-				'timeout' => 30,
-				'headers' => array(
-					'Content-Type'   => 'application/json',
-					'x-goog-api-key' => $api_key,
-				),
-				'body'    => wp_json_encode( $payload ),
-			)
-		);
+		$last_error = null;
+		foreach ( $models_to_try as $try_model ) {
+			$endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode( $try_model ) . ':generateContent';
+			$response = wp_remote_post(
+				$endpoint,
+				array(
+					'timeout' => 30,
+					'headers' => array(
+						'Content-Type'   => 'application/json',
+						'x-goog-api-key' => $api_key,
+					),
+					'body'    => wp_json_encode( $payload ),
+				)
+			);
 
-		if ( is_wp_error( $response ) ) {
-			return new WP_Error( 'gemini_http_error', $response->get_error_message() );
-		}
+			if ( is_wp_error( $response ) ) {
+				$last_error = new WP_Error( 'gemini_http_error', $response->get_error_message() );
+				break;
+			}
 
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		$raw  = wp_remote_retrieve_body( $response );
-		$data = json_decode( $raw, true );
+			$code = (int) wp_remote_retrieve_response_code( $response );
+			$raw  = wp_remote_retrieve_body( $response );
+			$data = json_decode( $raw, true );
 
-		if ( $code < 200 || $code >= 300 ) {
-			$err_msg = $data['error']['message'] ?? ( 'HTTP ' . $code );
-			return new WP_Error( 'gemini_api_error', $err_msg );
-		}
+			if ( $code < 200 || $code >= 300 ) {
+				$err_msg    = $data['error']['message'] ?? ( 'HTTP ' . $code );
+				$last_error = new WP_Error( 'gemini_api_error', $err_msg );
+				// Retry next high-quota model only on quota/rate-limit or unavailable/deprecated model.
+				if ( $allow_fallback && ( in_array( $code, array( 404, 429, 503 ), true ) || stripos( $err_msg, 'no longer available' ) !== false || stripos( $err_msg, 'quota' ) !== false ) ) {
+					error_log( '[YSF Crochet Spy Gemini] Model ' . $try_model . ' failed (' . $code . '), trying fallback...' );
+					continue;
+				}
+				return $last_error;
+			}
 
-		$parts = $data['candidates'][0]['content']['parts'] ?? array();
-		if ( empty( $parts ) || ! is_array( $parts ) ) {
-			return new WP_Error( 'gemini_empty_response', 'Gemini returned an empty response.' );
-		}
-
-		$chunks = array();
-		foreach ( $parts as $part ) {
-			if ( ! is_array( $part ) || ! empty( $part['thought'] ) ) {
+			$parts = $data['candidates'][0]['content']['parts'] ?? array();
+			if ( empty( $parts ) || ! is_array( $parts ) ) {
+				$last_error = new WP_Error( 'gemini_empty_response', 'Gemini returned an empty response.' );
 				continue;
 			}
-			if ( isset( $part['text'] ) && is_string( $part['text'] ) && trim( $part['text'] ) !== '' ) {
-				$chunks[] = trim( $part['text'] );
+
+			$chunks = array();
+			foreach ( $parts as $part ) {
+				if ( ! is_array( $part ) || ! empty( $part['thought'] ) ) {
+					continue;
+				}
+				if ( isset( $part['text'] ) && is_string( $part['text'] ) && trim( $part['text'] ) !== '' ) {
+					$chunks[] = trim( $part['text'] );
+				}
 			}
+
+			$output = trim( implode( ' ', $chunks ) );
+			// Strip accidental wrapping quotes, markdown bold/italics/code ticks, or preamble labels.
+			$output = preg_replace( '/^```[a-z]*\s*|\s*```$/i', '', $output );
+			$output = preg_replace( '/^(?:pinterest\s+)?description\s*:\s*/i', '', $output );
+			$output = str_replace( array( '**', '__', '`' ), '', $output );
+			$output = trim( $output, " \t\n\r\0\x0B\"'" );
+			$output = trim( preg_replace( '/\s+/u', ' ', $output ) );
+
+			if ( $output === '' || self::is_noise_description( $output ) ) {
+				$last_error = new WP_Error( 'gemini_invalid_output', 'Gemini output was empty or filtered.' );
+				continue;
+			}
+
+			return self::trim_pinterest_description( $output, 495 );
 		}
 
-		$output = trim( implode( ' ', $chunks ) );
-		// Strip accidental wrapping quotes, markdown bold/italics/code ticks, or preamble labels.
-		$output = preg_replace( '/^```[a-z]*\s*|\s*```$/i', '', $output );
-		$output = preg_replace( '/^(?:pinterest\s+)?description\s*:\s*/i', '', $output );
-		$output = str_replace( array( '**', '__', '`' ), '', $output );
-		$output = trim( $output, " \t\n\r\0\x0B\"'" );
-		$output = trim( preg_replace( '/\s+/u', ' ', $output ) );
-
-		if ( $output === '' || self::is_noise_description( $output ) ) {
-			return new WP_Error( 'gemini_invalid_output', 'Gemini output was empty or filtered.' );
-		}
-
-		return self::trim_pinterest_description( $output, 495 );
+		return $last_error ?: new WP_Error( 'gemini_failed', 'Gemini request failed.' );
 	}
 
 		public function get_default_template_1() {
@@ -903,7 +935,7 @@ HTML;
 			? preg_replace( '/[^a-zA-Z0-9._-]/', '', sanitize_text_field( wp_unslash( $_POST['gemini_model'] ) ) )
 			: $existing['gemini_model'];
 		if ( $gemini_model === '' ) {
-			$gemini_model = 'gemini-2.5-flash';
+			$gemini_model = 'gemini-3.5-flash-lite';
 		}
 		$gemini_hashtags_count = isset( $_POST['gemini_hashtags_count'] )
 			? max( 0, min( 10, absint( $_POST['gemini_hashtags_count'] ) ) )
@@ -984,7 +1016,7 @@ HTML;
 			}
 			$raw_name = (string) ( $m['name'] ?? '' );
 			$id       = preg_replace( '#^models/#', '', $raw_name );
-			if ( $id === '' || strpos( $id, 'gemini' ) === false ) {
+			if ( $id === '' || ( strpos( $id, 'gemini' ) === false && strpos( $id, 'gemma' ) === false ) ) {
 				continue;
 			}
 			// Filter out non-copywriting specialized models.
@@ -1036,7 +1068,7 @@ HTML;
 		$sample_board   = 'Crochet Amigurumi & Toys';
 		$sample_excerpt = 'Learn how to crochet an adorable puffy penguin with this easy-to-follow amigurumi tutorial. Soft plushie perfect for beginners, baby gifts, and cozy winter nursery decor.';
 
-		$result = $this->generate_gemini_pinterest_description( $sample_title, $sample_board, $sample_excerpt, '', $settings );
+		$result = $this->generate_gemini_pinterest_description( $sample_title, $sample_board, $sample_excerpt, '', $settings, false );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( $result->get_error_message() );
 		}
@@ -3310,7 +3342,7 @@ HTML;
 					<?php
 						$gemini_enabled = ! empty( $settings['gemini_enabled'] );
 						$gemini_models  = self::get_default_gemini_models();
-						$saved_model    = $settings['gemini_model'] ?: 'gemini-2.5-flash';
+						$saved_model    = $settings['gemini_model'] ?: 'gemini-3.5-flash-lite';
 						if ( ! isset( $gemini_models[ $saved_model ] ) ) {
 							$gemini_models = array( $saved_model => $saved_model . ' (Current Saved Model)' ) + $gemini_models;
 						}
@@ -3370,7 +3402,7 @@ HTML;
 								</button>
 							</div>
 							<small id="ysf-gemini-models-msg" style="color: #64748b; display: block; margin-top: 5px; font-size: 12px;">
-								Click <strong>Load Models from API</strong> to pull the exact live models enabled for your API key (e.g. Gemini 2.5, 3.x, etc.).
+								Best Free Tier limits: <strong>Gemini 3.5 / 3.1 Flash Lite</strong> (500 RPD) &amp; <strong>Gemma 4 31B / 26B</strong> (14.4K RPD). On 20 RPD models (3.8 Flash, Helium), Auto-Pilot auto-falls back to high-quota models when rate-limited.
 							</small>
 						</div>
 
@@ -4073,7 +4105,7 @@ Create a fresh, aesthetic, high-CTR crochet Pinterest Pin style (avoid plain def
 
 			$('#ysf_gemini_enabled, #ysf_gemini_model').on('change', function() {
 				const on = $('#ysf_gemini_enabled').is(':checked');
-				const m = $('#ysf_gemini_model').val() || 'gemini-2.5-flash';
+				const m = $('#ysf_gemini_model').val() || 'gemini-3.5-flash-lite';
 				if (on) {
 					$('#ysf-gemini-status-badge').text('● AI Descriptions ACTIVE (' + m + ')').css({'background': '#ede9fe', 'color': '#5b21b6'});
 				} else {
